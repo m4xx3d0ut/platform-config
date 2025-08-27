@@ -1,0 +1,11 @@
+apiVersion: crd.projectcalico.org/v1
+kind: ClusterInformation
+metadata:
+  annotations:
+    projectcalico.org/metadata: '{"creationTimestamp":"2025-08-23T19:52:51Z"}'
+  name: default
+spec:
+  calicoVersion: v3.28.1
+  clusterGUID: 104f684ff70b4e09babf11deabde06b3
+  clusterType: k8s,bgp,kdd
+  datastoreReady: true

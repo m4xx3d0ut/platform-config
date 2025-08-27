@@ -1,0 +1,14 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  annotations: {}
+  name: gitea-core-certificate
+  namespace: git-local
+spec:
+  dnsNames:
+    - gitea.core.home.arpa
+    - ingress.local
+  issuerRef:
+    kind: Issuer
+    name: selfsigned-issuer
+  secretName: gitea-core-tls

@@ -1,0 +1,50 @@
+apiVersion: cert-manager.io/v1
+kind: CertificateRequest
+metadata:
+  annotations:
+    cert-manager.io/certificate-name: gitea-core-tls
+    cert-manager.io/certificate-revision: "1"
+    cert-manager.io/private-key-secret-name: gitea-core-tls-sljk4
+  labels:
+    app: gitea
+    app.kubernetes.io/instance: gitea
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: gitea
+    app.kubernetes.io/version: 1.24.5
+    helm.sh/chart: gitea-12.2.0
+    version: 1.24.5
+  name: gitea-core-tls-1
+  namespace: git-local
+  ownerReferences:
+    - apiVersion: cert-manager.io/v1
+      blockOwnerDeletion: true
+      controller: true
+      kind: Certificate
+      name: gitea-core-tls
+      uid: 3076b08a-ec03-4352-97b8-c91b4a079f59
+spec:
+  extra:
+    authentication.kubernetes.io/credential-id:
+      - JTI=8e45aeb3-9c42-4c3c-be08-30280584bb1c
+    authentication.kubernetes.io/node-name:
+      - c3rb3rus
+    authentication.kubernetes.io/node-uid:
+      - 78acf9bf-5261-45b1-92bf-f579fc1bca02
+    authentication.kubernetes.io/pod-name:
+      - cert-manager-ff4b94468-pkrw6
+    authentication.kubernetes.io/pod-uid:
+      - 4216ddb0-8f83-4a1b-a449-7997370da1e0
+  groups:
+    - system:serviceaccounts
+    - system:serviceaccounts:cert-manager
+    - system:authenticated
+  issuerRef:
+    group: cert-manager.io
+    kind: Issuer
+    name: selfsigned-issuer
+  request: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURSBSRVFVRVNULS0tLS0KTUlJQ2lqQ0NBWElDQVFBd0FEQ0NBU0l3RFFZSktvWklodmNOQVFFQkJRQURnZ0VQQURDQ0FRb0NnZ0VCQU5vbQp6ZTZGNnVjOVZhM0I3cjgyMnRiczNaVG4rYjlTMjRrWFF6Q2RabzNGWlFTUFNTU2ZHRGltQlJ3NGU2YUxpQTRDCm9TN1hyWUFoTzhTK0JCekdMc0JLdjVnc01nenZKWnhoa0tBdEFidU04clQwZlgxNUZmMXFiV2ZRYmNGeS9EQnEKVnEvTE4vclpSMVJkdUJDWU9EazRITmM4QUMzYWxWOUFCUStPS2JVaGZzUHVIRjRkTGwvMDlrd0N1RGorV000VwoyRmVFMlFwRTBudjkwbit2bGJ0L2V1aXNzOTh1aFNlYTdWbjR5ZTBYc2xHOTF5STJjSC9YcGVMUmovTHR2d3RhClc0SGJaQ0o4cjFYUHpOSi9qSDJjbVJuRkhMMUNGYktNbmpTWmZTTlA3V1pwNWhDZEJZNy8rZEtXc0Ewc2xWVW4KaG5mNElQZlE0eURiUGV5TDc3VUNBd0VBQWFCRk1FTUdDU3FHU0liM0RRRUpEakUyTURRd0lnWURWUjBSQVFILwpCQmd3Rm9JVVoybDBaV0V1WTI5eVpTNW9iMjFsTG1GeWNHRXdEZ1lEVlIwUEFRSC9CQVFEQWdXZ01BMEdDU3FHClNJYjNEUUVCQ3dVQUE0SUJBUUNqKzNJbnNpYkUvOUlIMGsxRUZHSUY2c2lkU3JqZEFVaStBZUMrVVFLVkdjQWIKYlNGWmdyckZENkYxU0Mzb29abGZVaDkxcVl5TzJhaXlVbjlBZkViTlhraFlGK0ZPTW1qWXhlVDdOWnJTUEYxQgpwTUo0Y3dGU3NnNUw2dm9XVWZLK0JRNDZBVnQxNUpUbGRmNHlPM29DOXdRNnhFYk9WQW5lbVAyUVNoR1Nuay9MCjI3dUlLZnk4ZWZyMktvcmJwYkhtNnl2aEc1WnRlYnVQTW10SFkzS3FzbjdsM2xERmlJK29IZ2ZpNHNoRDViNnkKbDkzdDdKM2U0OWtGaXQ3UzNWazZxVS85Q3NsajYzcmJNNUhiRFVoeERlRE00Ti93b2RQaCtlN3c1TGYybVZ4TQppVWZKNDVTdnlDaWR1R3BtK29HbjNJdkttOHZnT3dyS0J5dS9SOHNLCi0tLS0tRU5EIENFUlRJRklDQVRFIFJFUVVFU1QtLS0tLQo=
+  uid: fcda1cef-6a8e-44f1-828e-cec9fa0efad7
+  usages:
+    - digital signature
+    - key encipherment
+  username: system:serviceaccount:cert-manager:cert-manager

@@ -1,0 +1,31 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  labels:
+    app: gitea
+    app.kubernetes.io/instance: gitea
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: gitea
+    app.kubernetes.io/version: 1.24.5
+    helm.sh/chart: gitea-12.2.0
+    version: 1.24.5
+  name: gitea-core-tls
+  namespace: git-local
+  ownerReferences:
+    - apiVersion: networking.k8s.io/v1
+      blockOwnerDeletion: true
+      controller: true
+      kind: Ingress
+      name: gitea
+      uid: 0a98d107-698c-42a7-bdf4-402f6580b155
+spec:
+  dnsNames:
+    - gitea.core.home.arpa
+  issuerRef:
+    group: cert-manager.io
+    kind: Issuer
+    name: selfsigned-issuer
+  secretName: gitea-core-tls
+  usages:
+    - digital signature
+    - key encipherment

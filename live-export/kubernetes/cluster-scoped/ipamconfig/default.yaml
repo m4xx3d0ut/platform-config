@@ -1,0 +1,9 @@
+apiVersion: crd.projectcalico.org/v1
+kind: IPAMConfig
+metadata:
+  annotations:
+    projectcalico.org/metadata: '{"creationTimestamp":null}'
+  name: default
+spec:
+  autoAllocateBlocks: true
+  strictAffinity: false

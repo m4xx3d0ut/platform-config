@@ -1,0 +1,24 @@
+enabled: true
+existingSecret: "gitea-runner-token"
+existingSecretKey: "GITEA_RUNNER_REGISTRATION_TOKEN"
+giteaRootURL: "https://gitea.core.home.arpa"
+
+statefulset:
+  actRunner:
+    config: |
+      log:
+        level: debug
+      cache:
+        enabled: false
+      runner:
+        insecure: true
+
+  extraVolumes:
+    - name: ca-cert
+      configMap:
+        name: gitea-ca-cert
+
+  dind:
+    env:
+      - name: DOCKER_TLS_CERTDIR
+        value: ""

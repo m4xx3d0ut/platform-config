@@ -1,0 +1,69 @@
+apiVersion: apps/v1
+kind: ReplicaSet
+metadata:
+  annotations:
+    deployment.kubernetes.io/desired-replicas: "1"
+    deployment.kubernetes.io/max-replicas: "2"
+    deployment.kubernetes.io/revision: "1"
+  labels:
+    k8s-app: hostpath-provisioner
+    pod-template-hash: c778b7559
+  name: hostpath-provisioner-c778b7559
+  namespace: kube-system
+  ownerReferences:
+    - apiVersion: apps/v1
+      blockOwnerDeletion: true
+      controller: true
+      kind: Deployment
+      name: hostpath-provisioner
+      uid: 73777941-0468-4c61-b8a1-14fcf922d55b
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      k8s-app: hostpath-provisioner
+      pod-template-hash: c778b7559
+  template:
+    metadata:
+      creationTimestamp: null
+      labels:
+        k8s-app: hostpath-provisioner
+        pod-template-hash: c778b7559
+    spec:
+      containers:
+        - env:
+            - name: NAMESPACE
+              valueFrom:
+                fieldRef:
+                  apiVersion: v1
+                  fieldPath: metadata.namespace
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  apiVersion: v1
+                  fieldPath: spec.nodeName
+            - name: PV_DIR
+              value: /var/snap/microk8s/common/default-storage
+            - name: BUSYBOX_IMAGE
+              value: busybox:1.28.4
+          image: cdkbot/hostpath-provisioner:1.5.0
+          imagePullPolicy: IfNotPresent
+          name: hostpath-provisioner
+          resources: {}
+          terminationMessagePath: /dev/termination-log
+          terminationMessagePolicy: File
+          volumeMounts:
+            - mountPath: /var/snap/microk8s/common/default-storage
+              name: pv-volume
+      dnsPolicy: ClusterFirst
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext: {}
+      serviceAccount: microk8s-hostpath
+      serviceAccountName: microk8s-hostpath
+      terminationGracePeriodSeconds: 30
+      volumes:
+        - hostPath:
+            path: /var/snap/microk8s/common/default-storage
+            type: ""
+          name: pv-volume

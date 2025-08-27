@@ -1,0 +1,8 @@
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  annotations: {}
+  name: selfsigned-issuer
+  namespace: git-local
+spec:
+  selfSigned: {}

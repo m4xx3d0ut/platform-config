@@ -1,0 +1,152 @@
+---
+# Source: actions/templates/config-act-runner.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gitea-actions-act-runner-config
+  namespace: git-local
+  labels:
+    helm.sh/chart: actions-0.0.0
+    app: actions
+    app.kubernetes.io/name: actions
+    app.kubernetes.io/instance: gitea-actions
+    app.kubernetes.io/version: "0.261.3"
+    version: "0.261.3"
+    app.kubernetes.io/managed-by: Helm
+data:
+  config.yaml: |
+    log:
+      level: debug
+    cache:
+      enabled: false
+    runner:
+      insecure: true
+---
+# Source: actions/templates/statefulset.yaml
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  labels:
+    helm.sh/chart: actions-0.0.0
+    app: actions-act-runner
+    app.kubernetes.io/name: actions-act-runner
+    app.kubernetes.io/instance: gitea-actions
+    app.kubernetes.io/version: "0.261.3"
+    version: "0.261.3"
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+  name: gitea-actions-act-runner
+  namespace: git-local
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: actions-act-runner
+      app.kubernetes.io/instance: gitea-actions
+  template:
+    metadata:
+      annotations:
+        checksum/config: c6e17685f19d79fbe64d217a9eb265519421e0e76ab9ab05a4525790c4e2c387
+      labels:
+        helm.sh/chart: actions-0.0.0
+        app: actions-act-runner
+        app.kubernetes.io/name: actions-act-runner
+        app.kubernetes.io/instance: gitea-actions
+        app.kubernetes.io/version: "0.261.3"
+        version: "0.261.3"
+        app.kubernetes.io/managed-by: Helm
+    spec:
+      initContainers:
+        - name: init-gitea
+          image: "busybox:1.37.0"
+          command:
+            - sh
+            - -c
+            - |
+              echo 'Trying to reach Gitea on https://gitea.core.home.arpa'
+              until timeout 10 wget --no-check-certificate --spider https://gitea.core.home.arpa; do
+                sleep 3
+                echo "Trying again in 3 seconds..."
+              done
+              echo "Gitea has been reached!"
+      containers:
+        - name: act-runner
+          image: "gitea/act_runner:0.2.12"
+          imagePullPolicy: IfNotPresent
+          workingDir: /data
+          command:
+          # The following is a workaround for: https://gitea.com/gitea/act_runner/issues/731
+          # We must add the docker-cli package for the server AND client cert verification.
+            - sh
+            - -c
+            - |
+              apk add --no-cache docker-cli
+              echo "Waiting for Docker daemon..."
+              until timeout 10 docker info > /dev/null; do
+                echo "Failed, retrying..."
+                sleep 2
+              done
+              echo "Docker is ready, starting act-runner..."
+              exec run.sh
+          env:
+            - name: DOCKER_HOST
+              value: tcp://127.0.0.1:2376
+            - name: DOCKER_TLS_VERIFY
+              value: "1"
+            - name: DOCKER_CERT_PATH
+              value: /certs/client
+            - name: GITEA_RUNNER_REGISTRATION_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: "gitea-runner-token"
+                  key: "GITEA_RUNNER_REGISTRATION_TOKEN"
+            - name: GITEA_INSTANCE_URL
+              value: https://gitea.core.home.arpa
+            - name: CONFIG_FILE
+              value: /actrunner/config.yaml
+          resources:
+            {}
+          volumeMounts:
+            - mountPath: /actrunner/config.yaml
+              name: act-runner-config
+              subPath: config.yaml
+            - mountPath: /certs/client
+              name: docker-certs
+            - mountPath: /data
+              name: data-act-runner
+        - name: dind
+          image: "docker:28.3.3-dind"
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: DOCKER_HOST
+              value: tcp://127.0.0.1:2376
+            - name: DOCKER_TLS_VERIFY
+              value: "1"
+            - name: DOCKER_CERT_PATH
+              value: /certs/client
+          securityContext:
+            privileged: true
+          resources:
+            {}
+          volumeMounts:
+            - mountPath: /certs/client
+              name: docker-certs
+      volumes:
+        - name: act-runner-config
+          configMap:
+            name: gitea-actions-act-runner-config
+        - name: docker-certs
+          emptyDir: {}
+        - configMap:
+            name: gitea-ca-cert
+          name: ca-cert
+  volumeClaimTemplates:
+    - metadata:
+        name: data-act-runner
+      spec:
+        accessModes: [ "ReadWriteOnce" ]
+        
+        resources:
+          requests:
+            storage: 1Gi
+

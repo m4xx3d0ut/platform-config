@@ -1,0 +1,11 @@
+apiVersion: crd.projectcalico.org/v1
+kind: IPAMHandle
+metadata:
+  annotations:
+    projectcalico.org/metadata: '{"creationTimestamp":null}'
+  name: k8s-pod-network.b7ce99992a67bb7b4ef91bf5993599fa08c7689675ecca63c29c63437fc7636e
+spec:
+  block:
+    10.1.171.0/26: 1
+  deleted: false
+  handleID: k8s-pod-network.b7ce99992a67bb7b4ef91bf5993599fa08c7689675ecca63c29c63437fc7636e

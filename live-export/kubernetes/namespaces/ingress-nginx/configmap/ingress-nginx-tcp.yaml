@@ -1,0 +1,8 @@
+apiVersion: v1
+data:
+  "32222": git-local/gitea-ssh:22
+kind: ConfigMap
+metadata:
+  annotations: {}
+  name: ingress-nginx-tcp
+  namespace: ingress-nginx

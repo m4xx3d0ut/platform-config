@@ -1,0 +1,156 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  annotations:
+    meta.helm.sh/release-name: gitea-actions
+    meta.helm.sh/release-namespace: git-local
+  labels:
+    app: actions-act-runner
+    app.kubernetes.io/instance: gitea-actions
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: actions-act-runner
+    app.kubernetes.io/version: 0.261.3
+    helm.sh/chart: actions-0.0.0
+    version: 0.261.3
+  name: gitea-actions-act-runner
+  namespace: git-local
+spec:
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+  podManagementPolicy: OrderedReady
+  replicas: 1
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: gitea-actions
+      app.kubernetes.io/name: actions-act-runner
+  serviceName: ""
+  template:
+    metadata:
+      annotations:
+        checksum/config: c6e17685f19d79fbe64d217a9eb265519421e0e76ab9ab05a4525790c4e2c387
+      creationTimestamp: null
+      labels:
+        app: actions-act-runner
+        app.kubernetes.io/instance: gitea-actions
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: actions-act-runner
+        app.kubernetes.io/version: 0.261.3
+        helm.sh/chart: actions-0.0.0
+        version: 0.261.3
+    spec:
+      containers:
+        - command:
+            - sh
+            - -c
+            - |
+              apk add --no-cache docker-cli
+              echo "Waiting for Docker daemon..."
+              until timeout 10 docker info > /dev/null; do
+                echo "Failed, retrying..."
+                sleep 2
+              done
+              echo "Docker is ready, starting act-runner..."
+              exec run.sh
+          env:
+            - name: DOCKER_HOST
+              value: tcp://127.0.0.1:2376
+            - name: DOCKER_TLS_VERIFY
+              value: "1"
+            - name: DOCKER_CERT_PATH
+              value: /certs/client
+            - name: GITEA_RUNNER_REGISTRATION_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  key: GITEA_RUNNER_REGISTRATION_TOKEN
+                  name: gitea-runner-token
+            - name: GITEA_INSTANCE_URL
+              value: https://gitea.core.home.arpa
+            - name: CONFIG_FILE
+              value: /actrunner/config.yaml
+          image: gitea/act_runner:0.2.12
+          imagePullPolicy: IfNotPresent
+          name: act-runner
+          resources: {}
+          terminationMessagePath: /dev/termination-log
+          terminationMessagePolicy: File
+          volumeMounts:
+            - mountPath: /actrunner/config.yaml
+              name: act-runner-config
+              subPath: config.yaml
+            - mountPath: /certs/client
+              name: docker-certs
+            - mountPath: /data
+              name: data-act-runner
+          workingDir: /data
+        - env:
+            - name: DOCKER_HOST
+              value: tcp://127.0.0.1:2376
+            - name: DOCKER_TLS_VERIFY
+              value: "1"
+            - name: DOCKER_CERT_PATH
+              value: /certs/client
+          image: docker:28.3.3-dind
+          imagePullPolicy: IfNotPresent
+          name: dind
+          resources: {}
+          securityContext:
+            privileged: true
+          terminationMessagePath: /dev/termination-log
+          terminationMessagePolicy: File
+          volumeMounts:
+            - mountPath: /certs/client
+              name: docker-certs
+      dnsPolicy: ClusterFirst
+      initContainers:
+        - command:
+            - sh
+            - -c
+            - |
+              echo 'Trying to reach Gitea on https://gitea.core.home.arpa'
+              until timeout 10 wget --no-check-certificate --spider https://gitea.core.home.arpa; do
+                sleep 3
+                echo "Trying again in 3 seconds..."
+              done
+              echo "Gitea has been reached!"
+          image: busybox:1.37.0
+          imagePullPolicy: IfNotPresent
+          name: init-gitea
+          resources: {}
+          terminationMessagePath: /dev/termination-log
+          terminationMessagePolicy: File
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext: {}
+      terminationGracePeriodSeconds: 30
+      volumes:
+        - configMap:
+            defaultMode: 420
+            name: gitea-actions-act-runner-config
+          name: act-runner-config
+        - emptyDir: {}
+          name: docker-certs
+        - configMap:
+            defaultMode: 420
+            name: gitea-ca-cert
+          name: ca-cert
+  updateStrategy:
+    rollingUpdate:
+      partition: 0
+    type: RollingUpdate
+  volumeClaimTemplates:
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        creationTimestamp: null
+        name: data-act-runner
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 1Gi
+        volumeMode: Filesystem
+      status:
+        phase: Pending

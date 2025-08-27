@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  annotations:
+    hostPathProvisionerIdentity: c3rb3rus
+    pv.kubernetes.io/provisioned-by: microk8s.io/hostpath
+  finalizers:
+    - kubernetes.io/pv-protection
+  name: pvc-622ec07f-3c92-4297-9ef8-e6f8f3bf8429
+spec:
+  accessModes:
+    - ReadWriteOnce
+  capacity:
+    storage: 10Gi
+  claimRef:
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    name: data-gitea-postgresql-0
+    namespace: git-local
+    resourceVersion: "615368"
+    uid: 622ec07f-3c92-4297-9ef8-e6f8f3bf8429
+  hostPath:
+    path: /var/snap/microk8s/common/default-storage/git-local-data-gitea-postgresql-0-pvc-622ec07f-3c92-4297-9ef8-e6f8f3bf8429
+    type: DirectoryOrCreate
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - c3rb3rus
+  persistentVolumeReclaimPolicy: Delete
+  storageClassName: microk8s-hostpath
+  volumeMode: Filesystem

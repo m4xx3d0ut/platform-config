@@ -1,0 +1,40 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  annotations:
+    cert-manager.io/inject-ca-from-secret: cert-manager/cert-manager-webhook-ca
+  labels:
+    app: webhook
+    app.kubernetes.io/component: webhook
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/name: webhook
+    app.kubernetes.io/version: v1.14.5
+  name: cert-manager-webhook
+webhooks:
+  - admissionReviewVersions:
+      - v1
+    clientConfig:
+      caBundle: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJ3VENDQVVpZ0F3SUJBZ0lSQUtpU0h6eHY2R0pNa1ptTFl0bnlFREl3Q2dZSUtvWkl6ajBFQXdNd0lqRWcKTUI0R0ExVUVBeE1YWTJWeWRDMXRZVzVoWjJWeUxYZGxZbWh2YjJzdFkyRXdIaGNOTWpVd09ESTFNVFl4TlRVMQpXaGNOTWpZd09ESTFNVFl4TlRVMVdqQWlNU0F3SGdZRFZRUURFeGRqWlhKMExXMWhibUZuWlhJdGQyVmlhRzl2CmF5MWpZVEIyTUJBR0J5cUdTTTQ5QWdFR0JTdUJCQUFpQTJJQUJBSEFtRmtLbjhESFZDajdRTVBJa2padm9SQkIKQ2xxdVNKVEE1VUh0UGN5T1N3Vjc5T1F4Vm05R0JyM2pvQUxVcUVtQTNMTlNaV24wSG9qVTBXVVRLbjZCYTFQaAp2emFaU3h2cXBuNjRTR3cwZ0luN3EzYWFhK21vSlRJQll5TlBzYU5DTUVBd0RnWURWUjBQQVFIL0JBUURBZ0trCk1BOEdBMVVkRXdFQi93UUZNQU1CQWY4d0hRWURWUjBPQkJZRUZBT05ZZU1pdkVKODU1bEhyaHdpc0U4Z1ZsUEEKTUFvR0NDcUdTTTQ5QkFNREEyY0FNR1FDTUZ6NWRDeW82bjM0YkowUVpyN0dvNGZxdmQ0clQ2WFFRV2FWTVc1UAp2TTd6NHZESnhKRklVOHZISzB2SFlTaWRDUUl3TUoyL1JBS1gvMWtNR1FDalZkTWVhOENHcFZkQ25DUXhWWUdBClN0OU5YWjRhYVJJSnpxa0VadXlCQm9VUXQ2Vm4KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+      service:
+        name: cert-manager-webhook
+        namespace: cert-manager
+        path: /mutate
+        port: 443
+    failurePolicy: Fail
+    matchPolicy: Equivalent
+    name: webhook.cert-manager.io
+    namespaceSelector: {}
+    objectSelector: {}
+    reinvocationPolicy: Never
+    rules:
+      - apiGroups:
+          - cert-manager.io
+        apiVersions:
+          - v1
+        operations:
+          - CREATE
+        resources:
+          - certificaterequests
+        scope: '*'
+    sideEffects: None
+    timeoutSeconds: 30

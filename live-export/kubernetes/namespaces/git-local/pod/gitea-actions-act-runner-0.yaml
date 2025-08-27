@@ -1,0 +1,172 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  annotations:
+    checksum/config: c6e17685f19d79fbe64d217a9eb265519421e0e76ab9ab05a4525790c4e2c387
+    cni.projectcalico.org/containerID: fd9f178aeda32be3e81423d0afb938040051c8474d0339f12105c3c58cf7565a
+    cni.projectcalico.org/podIP: 10.1.171.23/32
+    cni.projectcalico.org/podIPs: 10.1.171.23/32
+  generateName: gitea-actions-act-runner-
+  labels:
+    app: actions-act-runner
+    app.kubernetes.io/instance: gitea-actions
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: actions-act-runner
+    app.kubernetes.io/version: 0.261.3
+    apps.kubernetes.io/pod-index: "0"
+    controller-revision-hash: gitea-actions-act-runner-c4c664d5d
+    helm.sh/chart: actions-0.0.0
+    statefulset.kubernetes.io/pod-name: gitea-actions-act-runner-0
+    version: 0.261.3
+  name: gitea-actions-act-runner-0
+  namespace: git-local
+  ownerReferences:
+    - apiVersion: apps/v1
+      blockOwnerDeletion: true
+      controller: true
+      kind: StatefulSet
+      name: gitea-actions-act-runner
+      uid: ace6d1ea-b828-46f1-aeb9-2697c146bf16
+spec:
+  containers:
+    - command:
+        - sh
+        - -c
+        - |
+          apk add --no-cache docker-cli
+          echo "Waiting for Docker daemon..."
+          until timeout 10 docker info > /dev/null; do
+            echo "Failed, retrying..."
+            sleep 2
+          done
+          echo "Docker is ready, starting act-runner..."
+          exec run.sh
+      env:
+        - name: DOCKER_HOST
+          value: tcp://127.0.0.1:2376
+        - name: DOCKER_TLS_VERIFY
+          value: "1"
+        - name: DOCKER_CERT_PATH
+          value: /certs/client
+        - name: GITEA_RUNNER_REGISTRATION_TOKEN
+          valueFrom:
+            secretKeyRef:
+              key: GITEA_RUNNER_REGISTRATION_TOKEN
+              name: gitea-runner-token
+        - name: GITEA_INSTANCE_URL
+          value: https://gitea.core.home.arpa
+        - name: CONFIG_FILE
+          value: /actrunner/config.yaml
+      image: gitea/act_runner:0.2.12
+      imagePullPolicy: IfNotPresent
+      name: act-runner
+      resources: {}
+      terminationMessagePath: /dev/termination-log
+      terminationMessagePolicy: File
+      volumeMounts:
+        - mountPath: /actrunner/config.yaml
+          name: act-runner-config
+          subPath: config.yaml
+        - mountPath: /certs/client
+          name: docker-certs
+        - mountPath: /data
+          name: data-act-runner
+        - mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+          name: kube-api-access-9glxf
+          readOnly: true
+      workingDir: /data
+    - env:
+        - name: DOCKER_HOST
+          value: tcp://127.0.0.1:2376
+        - name: DOCKER_TLS_VERIFY
+          value: "1"
+        - name: DOCKER_CERT_PATH
+          value: /certs/client
+      image: docker:28.3.3-dind
+      imagePullPolicy: IfNotPresent
+      name: dind
+      resources: {}
+      securityContext:
+        privileged: true
+      terminationMessagePath: /dev/termination-log
+      terminationMessagePolicy: File
+      volumeMounts:
+        - mountPath: /certs/client
+          name: docker-certs
+        - mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+          name: kube-api-access-9glxf
+          readOnly: true
+  dnsPolicy: ClusterFirst
+  enableServiceLinks: true
+  hostname: gitea-actions-act-runner-0
+  initContainers:
+    - command:
+        - sh
+        - -c
+        - |
+          echo 'Trying to reach Gitea on https://gitea.core.home.arpa'
+          until timeout 10 wget --no-check-certificate --spider https://gitea.core.home.arpa; do
+            sleep 3
+            echo "Trying again in 3 seconds..."
+          done
+          echo "Gitea has been reached!"
+      image: busybox:1.37.0
+      imagePullPolicy: IfNotPresent
+      name: init-gitea
+      resources: {}
+      terminationMessagePath: /dev/termination-log
+      terminationMessagePolicy: File
+      volumeMounts:
+        - mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+          name: kube-api-access-9glxf
+          readOnly: true
+  nodeName: c3rb3rus
+  preemptionPolicy: PreemptLowerPriority
+  priority: 0
+  restartPolicy: Always
+  schedulerName: default-scheduler
+  securityContext: {}
+  serviceAccount: default
+  serviceAccountName: default
+  terminationGracePeriodSeconds: 30
+  tolerations:
+    - effect: NoExecute
+      key: node.kubernetes.io/not-ready
+      operator: Exists
+      tolerationSeconds: 300
+    - effect: NoExecute
+      key: node.kubernetes.io/unreachable
+      operator: Exists
+      tolerationSeconds: 300
+  volumes:
+    - name: data-act-runner
+      persistentVolumeClaim:
+        claimName: data-act-runner-gitea-actions-act-runner-0
+    - configMap:
+        defaultMode: 420
+        name: gitea-actions-act-runner-config
+      name: act-runner-config
+    - emptyDir: {}
+      name: docker-certs
+    - configMap:
+        defaultMode: 420
+        name: gitea-ca-cert
+      name: ca-cert
+    - name: kube-api-access-9glxf
+      projected:
+        defaultMode: 420
+        sources:
+          - serviceAccountToken:
+              expirationSeconds: 3607
+              path: token
+          - configMap:
+              items:
+                - key: ca.crt
+                  path: ca.crt
+              name: kube-root-ca.crt
+          - downwardAPI:
+              items:
+                - fieldRef:
+                    apiVersion: v1
+                    fieldPath: metadata.namespace
+                  path: namespace

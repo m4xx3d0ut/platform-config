@@ -1,0 +1,47 @@
+COMPUTED VALUES:
+enabled: true
+existingSecret: gitea-runner-token
+existingSecretKey: GITEA_RUNNER_REGISTRATION_TOKEN
+giteaRootURL: https://gitea.core.home.arpa
+global:
+  imageRegistry: ""
+  storageClass: ""
+init:
+  image:
+    repository: busybox
+    tag: 1.37.0
+statefulset:
+  actRunner:
+    config: |
+      log:
+        level: debug
+      cache:
+        enabled: false
+      runner:
+        insecure: true
+    extraVolumeMounts: []
+    pullPolicy: IfNotPresent
+    repository: gitea/act_runner
+    tag: 0.2.12
+  affinity: {}
+  annotations: {}
+  dind:
+    env:
+    - name: DOCKER_TLS_CERTDIR
+      value: ""
+    extraEnvs: []
+    extraVolumeMounts: []
+    pullPolicy: IfNotPresent
+    repository: docker
+    tag: 28.3.3-dind
+  extraVolumes:
+  - configMap:
+      name: gitea-ca-cert
+    name: ca-cert
+  labels: {}
+  nodeSelector: {}
+  persistence:
+    size: 1Gi
+  replicas: 1
+  resources: {}
+  tolerations: []

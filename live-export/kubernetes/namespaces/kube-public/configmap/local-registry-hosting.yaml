@@ -1,0 +1,10 @@
+apiVersion: v1
+data:
+  localRegistryHosting.v1: |
+    help: "https://microk8s.io/docs/registry-built-in"
+    host: "localhost:32000"
+kind: ConfigMap
+metadata:
+  annotations: {}
+  name: local-registry-hosting
+  namespace: kube-public

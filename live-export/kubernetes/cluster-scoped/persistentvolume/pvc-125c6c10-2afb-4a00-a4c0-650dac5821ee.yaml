@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  annotations:
+    hostPathProvisionerIdentity: c3rb3rus
+    pv.kubernetes.io/provisioned-by: microk8s.io/hostpath
+  finalizers:
+    - kubernetes.io/pv-protection
+  name: pvc-125c6c10-2afb-4a00-a4c0-650dac5821ee
+spec:
+  accessModes:
+    - ReadWriteOnce
+  capacity:
+    storage: 1Gi
+  claimRef:
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    name: data-act-runner-gitea-actions-act-runner-0
+    namespace: git-local
+    resourceVersion: "679197"
+    uid: 125c6c10-2afb-4a00-a4c0-650dac5821ee
+  hostPath:
+    path: /var/snap/microk8s/common/default-storage/git-local-data-act-runner-gitea-actions-act-runner-0-pvc-125c6c10-2afb-4a00-a4c0-650dac5821ee
+    type: DirectoryOrCreate
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - c3rb3rus
+  persistentVolumeReclaimPolicy: Delete
+  storageClassName: microk8s-hostpath
+  volumeMode: Filesystem

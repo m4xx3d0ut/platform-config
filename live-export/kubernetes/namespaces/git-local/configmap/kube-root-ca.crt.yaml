@@ -1,0 +1,28 @@
+apiVersion: v1
+data:
+  ca.crt: |
+    -----BEGIN CERTIFICATE-----
+    MIIDDzCCAfegAwIBAgIUXfzGQL/JHiAWv+itleBDfjIVVqUwDQYJKoZIhvcNAQEL
+    BQAwFzEVMBMGA1UEAwwMMTAuMTUyLjE4My4xMB4XDTI1MDgyMzE5NTIxNloXDTM1
+    MDgyMTE5NTIxNlowFzEVMBMGA1UEAwwMMTAuMTUyLjE4My4xMIIBIjANBgkqhkiG
+    9w0BAQEFAAOCAQ8AMIIBCgKCAQEAydjXVeH6NtLCiB4piyYl0663oVk9r9UgPS1w
+    7cQoyVD4E1EHzJhV0imuCUSb0vCuGX3rG1WlFkJLbOqnIEBGz6MLqmaNt3Mlmnmc
+    jBx4uXWl7eHX4DNoWZy6QMIkZFHmG1LlSVHKw/eCJjEJ1U2KMefJqPtC8RU7sO4A
+    0paOvKT1Yudu/FNsJVq5Fqkpd3U0LRplO/KiNKu0Qvx1TRHCsEjDCL98unvpUkFf
+    rsrH42GdWRAYfu6eC/VAjIXhpd3Y0vsBEsH4lXnaCOfz0THS7gAbGwmZqaADXRJt
+    6tP941kbBxf1zBfU1Nwk8SUWru6afGAwlnKnH9J8ddsruN+QUQIDAQABo1MwUTAd
+    BgNVHQ4EFgQUx6UoJ87JVPxy/AFifHKmikkIh7YwHwYDVR0jBBgwFoAUx6UoJ87J
+    VPxy/AFifHKmikkIh7YwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOC
+    AQEAbj6vdyZAshm7w4nwUbGqd6OWiwH7V8H6YSd5qnMmszXkJDKCD2Aa7JakuzQV
+    jXLHjCoIaAR5RrPeVva99TTuaA5FwRe0f50sazej1M2n8o1nY6mkta4bfZDceWCC
+    hUOE+09O/Rs2QnQpFLyhpwOgBhILucMihGuBzemsjyZqAEwxzlOLkteKraee3BBY
+    pvUqbgzrQGe+yYQWmrdAYR5sGewS5P1LSzfF4purCODqDaPtdgQ9mc3ZrD3GNxIp
+    gFhUYPCiZ9uAvWCjhnvKUUUxmQ4IPkS63fWgBxHtEasHuKFJ1DQoPGIYKby1u3fM
+    8g1dQBGBn4Xn/Sb65pSpDzlX5A==
+    -----END CERTIFICATE-----
+kind: ConfigMap
+metadata:
+  annotations:
+    kubernetes.io/description: Contains a CA bundle that can be used to verify the kube-apiserver when using internal endpoints such as the internal service IP or kubernetes.default.svc. No other usage is guaranteed across distributions of Kubernetes clusters.
+  name: kube-root-ca.crt
+  namespace: git-local

@@ -1,0 +1,4 @@
+creation_rules:
+  - path_regex: live-export/secrets/.+\.ya?ml$
+    encrypted_regex: '^(data|stringData)$'
+    age: 'age1fj0w4wfy36qhlm2cvpwmnykfne2usd3ydqsegke7e5rk609djekq4f8qzq'
