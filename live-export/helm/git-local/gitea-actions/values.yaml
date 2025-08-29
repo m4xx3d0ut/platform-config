@@ -5,18 +5,85 @@ existingSecretKey: GITEA_RUNNER_REGISTRATION_TOKEN
 giteaRootURL: https://gitea.core.home.arpa
 statefulset:
   actRunner:
+    command:
+    - sh
+    - -c
+    - |
+      update-ca-certificates
+      echo "Waiting for Docker daemon with TLS on localhost..."
+      until timeout 10 docker info > /dev/null 2>&1; do
+        echo "Docker not ready, retrying..."
+        sleep 2
+      done
+      echo "Docker is ready, starting act-runner..."
+      exec run.sh
     config: |
       log:
         level: debug
       cache:
         enabled: false
       runner:
-        insecure: true
+        insecure: false
+        # Force act-runner daemon to use localhost
+        docker_host: tcp://127.0.0.1:2376
+
+      container:
+        # Job containers use docker hostname with host-gateway
+        options: >
+          -e DOCKER_HOST=tcp://docker:2376
+          -e DOCKER_TLS_VERIFY=1
+          -e DOCKER_CERT_PATH=/certs/client
+          -v /certs/client:/certs/client:ro
+          -v /usr/local/share/ca-certificates/gitea-ca.crt:/usr/local/share/ca-certificates/gitea-ca.crt:ro
+          --add-host=docker:host-gateway
+        valid_volumes:
+          - /certs/client
+          - /usr/local/share/ca-certificates/gitea-ca.crt
+        # Runner also uses loopback; jobs are overridden via env in options
+        docker_host: tcp://127.0.0.1:2376
+    env:
+    - name: DOCKER_HOST
+      value: tcp://127.0.0.1:2376
+    - name: DOCKER_TLS_VERIFY
+      value: "1"
+    - name: DOCKER_CERT_PATH
+      value: /certs/client
+    extraVolumeMounts:
+    - mountPath: /usr/local/share/ca-certificates/gitea-ca.crt
+      name: ca-cert
+      readOnly: true
+      subPath: ca.crt
   dind:
+    args:
+    - --host=tcp://0.0.0.0:2376
+    - --host=unix:///var/run/docker.sock
+    - --tlsverify
+    - --tlscacert=/certs/server/ca.pem
+    - --tlscert=/certs/server/cert.pem
+    - --tlskey=/certs/server/key.pem
+    - --insecure-registry=reg.microk8s.core.home.arpa:32000
+    command:
+    - dockerd-entrypoint.sh
     env:
     - name: DOCKER_TLS_CERTDIR
-      value: ""
+      value: /certs
+    extraEnvs:
+    - name: DOCKER_IPTABLES_LEGACY
+      value: "1"
+    extraVolumeMounts:
+    - mountPath: /usr/local/share/ca-certificates/gitea-ca.crt
+      name: ca-cert
+      readOnly: true
+      subPath: ca.crt
+    - mountPath: /etc/docker/daemon.json
+      name: docker-daemon-config
+      readOnly: true
+      subPath: daemon.json
+    tag: 27-dind
   extraVolumes:
   - configMap:
       name: gitea-ca-cert
     name: ca-cert
+  - configMap:
+      name: docker-daemon-config
+    name: docker-daemon-config

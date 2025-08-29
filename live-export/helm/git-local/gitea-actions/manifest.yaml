@@ -20,7 +20,24 @@ data:
     cache:
       enabled: false
     runner:
-      insecure: true
+      insecure: false
+      # Force act-runner daemon to use localhost
+      docker_host: tcp://127.0.0.1:2376
+    
+    container:
+      # Job containers use docker hostname with host-gateway
+      options: >
+        -e DOCKER_HOST=tcp://docker:2376
+        -e DOCKER_TLS_VERIFY=1
+        -e DOCKER_CERT_PATH=/certs/client
+        -v /certs/client:/certs/client:ro
+        -v /usr/local/share/ca-certificates/gitea-ca.crt:/usr/local/share/ca-certificates/gitea-ca.crt:ro
+        --add-host=docker:host-gateway
+      valid_volumes:
+        - /certs/client
+        - /usr/local/share/ca-certificates/gitea-ca.crt
+      # Runner also uses loopback; jobs are overridden via env in options
+      docker_host: tcp://127.0.0.1:2376
 ---
 # Source: actions/templates/statefulset.yaml
 apiVersion: apps/v1
@@ -46,7 +63,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: c6e17685f19d79fbe64d217a9eb265519421e0e76ab9ab05a4525790c4e2c387
+        checksum/config: 1f92c0a1a4fbc392d355dabc775a17079ecbabe5e51a600c8072b44af1bdb97e
       labels:
         helm.sh/chart: actions-0.0.0
         app: actions-act-runner
@@ -114,8 +131,12 @@ spec:
               name: docker-certs
             - mountPath: /data
               name: data-act-runner
+            - mountPath: /usr/local/share/ca-certificates/gitea-ca.crt
+              name: ca-cert
+              readOnly: true
+              subPath: ca.crt
         - name: dind
-          image: "docker:28.3.3-dind"
+          image: "docker:27-dind"
           imagePullPolicy: IfNotPresent
           env:
             - name: DOCKER_HOST
@@ -124,6 +145,8 @@ spec:
               value: "1"
             - name: DOCKER_CERT_PATH
               value: /certs/client
+            - name: DOCKER_IPTABLES_LEGACY
+              value: "1"
           securityContext:
             privileged: true
           resources:
@@ -131,6 +154,14 @@ spec:
           volumeMounts:
             - mountPath: /certs/client
               name: docker-certs
+            - mountPath: /usr/local/share/ca-certificates/gitea-ca.crt
+              name: ca-cert
+              readOnly: true
+              subPath: ca.crt
+            - mountPath: /etc/docker/daemon.json
+              name: docker-daemon-config
+              readOnly: true
+              subPath: daemon.json
       volumes:
         - name: act-runner-config
           configMap:
@@ -140,6 +171,9 @@ spec:
         - configMap:
             name: gitea-ca-cert
           name: ca-cert
+        - configMap:
+            name: docker-daemon-config
+          name: docker-daemon-config
   volumeClaimTemplates:
     - metadata:
         name: data-act-runner

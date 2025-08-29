@@ -29,7 +29,8 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: c6e17685f19d79fbe64d217a9eb265519421e0e76ab9ab05a4525790c4e2c387
+        checksum/config: 1f92c0a1a4fbc392d355dabc775a17079ecbabe5e51a600c8072b44af1bdb97e
+        kubectl.kubernetes.io/restartedAt: "2025-08-29T16:26:08Z"
       creationTimestamp: null
       labels:
         app: actions-act-runner
@@ -83,15 +84,15 @@ spec:
               name: docker-certs
             - mountPath: /data
               name: data-act-runner
+            - mountPath: /usr/local/share/ca-certificates/gitea-ca.crt
+              name: ca-cert
+              readOnly: true
+              subPath: ca.crt
           workingDir: /data
         - env:
-            - name: DOCKER_HOST
-              value: tcp://127.0.0.1:2376
-            - name: DOCKER_TLS_VERIFY
+            - name: DOCKER_IPTABLES_LEGACY
               value: "1"
-            - name: DOCKER_CERT_PATH
-              value: /certs/client
-          image: docker:28.3.3-dind
+          image: docker:27-dind
           imagePullPolicy: IfNotPresent
           name: dind
           resources: {}
@@ -102,6 +103,14 @@ spec:
           volumeMounts:
             - mountPath: /certs/client
               name: docker-certs
+            - mountPath: /usr/local/share/ca-certificates/gitea-ca.crt
+              name: ca-cert
+              readOnly: true
+              subPath: ca.crt
+            - mountPath: /etc/docker/daemon.json
+              name: docker-daemon-config
+              readOnly: true
+              subPath: daemon.json
       dnsPolicy: ClusterFirst
       initContainers:
         - command:
@@ -135,6 +144,10 @@ spec:
             defaultMode: 420
             name: gitea-ca-cert
           name: ca-cert
+        - configMap:
+            defaultMode: 420
+            name: docker-daemon-config
+          name: docker-daemon-config
   updateStrategy:
     rollingUpdate:
       partition: 0
