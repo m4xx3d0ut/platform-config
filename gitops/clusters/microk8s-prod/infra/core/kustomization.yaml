@@ -3,3 +3,4 @@ kind: Kustomization
 resources:
   - helmrepo-gitea.yaml
   - helmrepo-local-oci.yaml
+  - gitrepo-helm-actions.yaml
