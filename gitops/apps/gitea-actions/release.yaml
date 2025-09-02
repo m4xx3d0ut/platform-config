@@ -16,11 +16,11 @@ spec:
   chart:
     spec:
       chart: .
+      # version: "0.0.0"
       sourceRef:
         kind: GitRepository
         name: helm-actions
         namespace: flux-system
-        version: 0.0.0
   values:
     enabled: true
     existingSecret: "gitea-runner-token"
