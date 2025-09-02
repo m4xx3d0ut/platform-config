@@ -100,7 +100,7 @@ spec:
         email: admin@gitea.core.home.arpa
       config:
         server:
-          PROTOCOLgitea              : http
+          PROTOCOL: http
           ROOT_URL: https://gitea.core.home.arpa/
           DOMAIN: gitea.core.home.arpa
           START_SSH_SERVER: true
