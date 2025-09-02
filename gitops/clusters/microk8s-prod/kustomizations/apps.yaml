@@ -1,0 +1,20 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: apps
+  namespace: flux-system
+spec:
+  interval: 5m
+  timeout: 10m
+  prune: true
+  suspend: true   # <<< TODO: apps (incl. Gitea) PAUSED for now
+  dependsOn:
+    - name: infra-core
+  sourceRef:
+    kind: GitRepository
+    name: platform-config
+  path: ./gitops/apps
+  decryption:
+    provider: sops
+    secretRef:
+      name: sops-age

@@ -3,3 +3,11 @@ backups/
 *.dump
 .tmp/
 .env
+bootstrap/age.agekey
+bootstrap/flux-git
+bootstrap/known_hosts
+tmp/
+live-export/
+*.tmp
+
+local-*
