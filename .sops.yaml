@@ -2,16 +2,9 @@
 # Encrypt Secret payloads committed under gitops/ (reconciled) and
 # keep snapshot copies in live-export/secrets/ encrypted (not reconciled).
 creation_rules:
-  # 1) Desired state: anything under gitops/ with Secret payloads
   - path_regex: ^gitops/.+\.ya?ml$
     encrypted_regex: '^(data|stringData)$'
-    age: 'age1fj0w4wfy36qhlm2cvpwmnykfne2usd3ydqsegke7e5rk609djekq4f8qzq'
-    # age:
-    #   - age1YOUR_PUBLIC_KEY_1...
-    #   # - age1YOUR_PUBLIC_KEY_2...
-    #   # add team/CI keys here as needed
-
-  # 2) Forensics/snapshots: keep these encrypted too
+    age: 'age140hrm82vxn9t6mk8h6mwml063x525cqf5d0sy2qvv73v8ecq6c2s6kyv3x'
   - path_regex: ^live-export/secrets/.+\.ya?ml$
     encrypted_regex: '^(data|stringData)$'
-    age: 'age1fj0w4wfy36qhlm2cvpwmnykfne2usd3ydqsegke7e5rk609djekq4f8qzq'
+    age: 'age140hrm82vxn9t6mk8h6mwml063x525cqf5d0sy2qvv73v8ecq6c2s6kyv3x'
