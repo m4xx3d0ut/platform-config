@@ -4,6 +4,7 @@ metadata:
   name: gitea
   namespace: git-local
 spec:
+  releaseName: gitea
   interval: 10m
   targetNamespace: git-local
 
@@ -19,12 +20,16 @@ spec:
 
   install:
     createNamespace: true
+    timeout: 10m
     remediation:
       retries: 3
   upgrade:
+    timeout: 10m
     remediation:
       retries: 3
       remediateLastFailure: true
+  test:
+    enabled: false
 
   # Merge order is top->bottom (later entries win on conflicts).
   valuesFrom:
@@ -95,7 +100,7 @@ spec:
         email: admin@gitea.core.home.arpa
       config:
         server:
-          PROTOCOL: http
+          PROTOCOLgitea              : http
           ROOT_URL: https://gitea.core.home.arpa/
           DOMAIN: gitea.core.home.arpa
           START_SSH_SERVER: true
