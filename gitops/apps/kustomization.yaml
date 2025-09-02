@@ -9,3 +9,4 @@ resources:
   - capacitor/release.yaml
   - capacitor/ingress.yaml
   - capacitor/issuer.yaml
+  - capacitor/netpol-allow-ingress-nginx.yaml
