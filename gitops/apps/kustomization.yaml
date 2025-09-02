@@ -6,4 +6,6 @@ resources:
   - gitea/secret-postgresql.yaml
   - gitea/secret-runner-token.yaml
   - gitea-actions/release.yaml
-
+  - capacitor/release.yaml
+  - capacitor/ingress.yaml
+  - capacitor/issuer.yaml
