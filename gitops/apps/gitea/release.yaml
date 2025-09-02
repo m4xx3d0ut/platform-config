@@ -8,6 +8,8 @@ spec:
   storageNamespace: git-local
   interval: 10m
   targetNamespace: git-local
+  test:
+    enabled: false
 
   chart:
     spec:
@@ -29,8 +31,6 @@ spec:
     remediation:
       retries: 3
       remediateLastFailure: true
-  test:
-    enabled: false
 
   # Merge order is top->bottom (later entries win on conflicts).
   valuesFrom:
@@ -154,3 +154,6 @@ spec:
           paths:
             - path: /
               pathType: Prefix
+      tls:
+        - secretName: gitea-core-tls
+          hosts: [gitea.core.home.arpa]
