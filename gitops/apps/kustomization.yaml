@@ -5,4 +5,5 @@ resources:
   - gitea/secret-gitea.yaml
   - gitea/secret-postgresql.yaml
   - gitea/secret-runner-token.yaml
+  - gitea-actions/
 
