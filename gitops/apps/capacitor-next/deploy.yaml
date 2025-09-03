@@ -20,7 +20,7 @@ spec:
       containers:
         - name: app
           image: reg.microk8s.core.home.arpa:32000/capacitor-next:next-v0.5.0
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
           args:
             - "--port"
             - "3333"
