@@ -5,6 +5,9 @@ metadata:
   name: capacitor-next
   namespace: flux-system
 spec:
+  revisionHistoryLimit: 1
+  strategy:
+    type: Recreate
   replicas: 1
   selector:
     matchLabels: { app: capacitor-next }
