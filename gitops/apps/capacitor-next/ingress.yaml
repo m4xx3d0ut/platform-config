@@ -15,7 +15,7 @@ spec:
     - hosts: ["cap-next.core.home.arpa"]
       secretName: capacitor-next-tls
   rules:
-    - host: cap-next.core.home.arpa
+    - host: capacitor-next.core.home.arpa
       http:
         paths:
           - path: /
