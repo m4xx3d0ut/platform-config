@@ -38,6 +38,14 @@ spec:
           resources:
             requests: { cpu: 100m, memory: 128Mi }
             limits:   { cpu: 500m, memory: 384Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - name: kubeconfig
+              mountPath: /home/nonroot/.kube
+              readOnly: true
           readinessProbe:
             httpGet: { path: "/", port: 3333 }
             periodSeconds: 10
@@ -46,4 +54,7 @@ spec:
             httpGet: { path: "/", port: 3333 }
             periodSeconds: 20
             timeoutSeconds: 3
-
+      volumes:
+        - name: kubeconfig
+          configMap:
+            name: capacitor-next-kubeconfig

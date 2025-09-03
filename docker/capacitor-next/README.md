@@ -507,3 +507,159 @@ flux reconcile kustomization apps -n flux-system
 ```
 
 That’ll stop the HTTPS attempt, clear the `ErrImagePull`, and let the Kustomization apply cleanly.
+
+
+
+
+
+---
+
+
+
+
+
+
+
+Nice—this explains the CrashLoop. Your new `capacitor-next` pod is dying because the binary tries to load a kubeconfig from `/home/nonroot/.kube/config` and fails:
+
+```
+Error creating Kubernetes client: error loading kubeconfig file:
+open /home/nonroot/.kube/config: no such file or directory
+```
+
+The `next` binary isn’t auto-switching to in-cluster auth; it wants a kubeconfig file. Fix it by **mounting a kubeconfig** that points at the in-cluster API (using the pod’s SA token + CA), and (while we’re here) satisfy PodSecurity so Flux stops whining.
+
+### 1) Add a kubeconfig ConfigMap
+
+Create `gitops/apps/capacitor-next/kubeconfig-cm.yaml`:
+
+```yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: capacitor-next-kubeconfig
+  namespace: flux-system
+data:
+  config: |
+    apiVersion: v1
+    kind: Config
+    clusters:
+    - cluster:
+        server: https://kubernetes.default.svc
+        certificate-authority: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+      name: in-cluster
+    contexts:
+    - context:
+        cluster: in-cluster
+        user: sa
+      name: in-cluster
+    current-context: in-cluster
+    users:
+    - name: sa
+      user:
+        tokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+```
+
+Update `gitops/apps/capacitor-next/kustomization.yaml` to include it (if not already):
+
+```yaml
+resources:
+  - sa-rbac.yaml
+  - deploy.yaml
+  - service.yaml
+  - ingress.yaml
+  - netpol.yaml
+  - secret-auth.yaml
+  - kubeconfig-cm.yaml
+```
+
+### 2) Mount it + add PodSecurity in the Deployment
+
+Patch `gitops/apps/capacitor-next/deploy.yaml` (container name looks like `app`):
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: capacitor-next
+  namespace: flux-system
+spec:
+  revisionHistoryLimit: 1
+  strategy:
+    type: Recreate
+  replicas: 1
+  selector:
+    matchLabels: { app: capacitor-next }
+  template:
+    metadata:
+      labels: { app: capacitor-next }
+    spec:
+      serviceAccountName: capacitor-next
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: reg.microk8s.core.home.arpa:32000/capacitor-next:next-v0.5.0
+          imagePullPolicy: Always
+          args:
+            - "--port"
+            - "3333"
+            - "--theme"
+            - "dark"
+            - "--kubeconfig"
+            - "/home/nonroot/.kube/config"     # 👈 make it explicit
+          ports:
+            - name: http
+              containerPort: 3333
+          readinessProbe:
+            httpGet: { path: "/", port: 3333 }
+          livenessProbe:
+            httpGet: { path: "/", port: 3333 }
+          resources:
+            requests: { cpu: "100m", memory: "128Mi" }
+            limits:   { cpu: "500m", memory: "384Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - name: kubeconfig
+              mountPath: /home/nonroot/.kube      # mounts directory; file is "config"
+              readOnly: true
+      volumes:
+        - name: kubeconfig
+          configMap:
+            name: capacitor-next-kubeconfig
+```
+
+> Keep `--auth` **out** (unsupported now). You’ve already removed it on the new RS—good.
+
+### 3) Commit, push, reconcile, watch
+
+```bash
+git add gitops/apps/capacitor-next/{kubeconfig-cm.yaml,deploy.yaml,kustomization.yaml}
+git commit -m "capacitor-next: mount in-cluster kubeconfig + PodSecurity"
+git push origin dev
+flux reconcile kustomization apps -n flux-system
+kubectl -n flux-system rollout status deploy/capacitor-next
+kubectl -n flux-system get pods -l app=capacitor-next -w
+```
+
+### 4) Tidy up the extra ReplicaSet
+
+You’ve switched to `Recreate` (👍). Once the pod comes up healthy, if an old RS still lingers, just scale it to 0 or delete it:
+
+```bash
+kubectl -n flux-system get rs -l app=capacitor-next
+kubectl -n flux-system delete rs capacitor-next-66fd9fb9f7 --ignore-not-found
+kubectl -n flux-system delete rs capacitor-next-594699c599 --ignore-not-found
+```
+
+### 5) If it still crashes
+
+* Make sure the **ServiceAccount + RBAC** (`sa-rbac.yaml`) let it list/get/watch the resources it needs.
+* If logs are still thin (distroless), temporarily swap your runtime stage to `debian:bookworm-slim` (as a debug image) to get more introspection, then switch back once it’s stable.
+
+This should stop the kubeconfig error, satisfy PodSecurity, and get you back to a single healthy `capacitor-next` pod.
+

@@ -9,3 +9,4 @@ resources:
   - ingress.yaml
   - netpol.yaml
   - secret-auth.yaml
+  - kubeconfig-cm.yaml
