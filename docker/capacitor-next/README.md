@@ -663,3 +663,64 @@ kubectl -n flux-system delete rs capacitor-next-594699c599 --ignore-not-found
 
 This should stop the kubeconfig error, satisfy PodSecurity, and get you back to a single healthy `capacitor-next` pod.
 
+
+
+
+
+---
+
+
+
+
+Short answer: your `Deployment` looks good, and you **don’t need** to pass `--kubeconfig` because the binary’s default is exactly what you’re mounting (`/home/nonroot/.kube/config`). The flag **is valid** (it shows up in the usage), but it’s optional in your setup.
+
+A few quick checks to make sure this actually fixes the CrashLoop:
+
+1. Make sure the ConfigMap exists and is included
+
+* You should have a `ConfigMap` named `capacitor-next-kubeconfig` with a key **`config`**.
+* It must be referenced in `gitops/apps/capacitor-next/kustomization.yaml`.
+
+```bash
+kubectl -n flux-system get cm capacitor-next-kubeconfig -o jsonpath='{.data.config}' | head
+```
+
+2. Confirm the pod mounts the CM at the right path
+   Distroless won’t let you `exec` a shell, so use `describe`:
+
+```bash
+kubectl -n flux-system describe pod -l app=capacitor-next | sed -n '/Volumes:/,/Conditions:/p'
+kubectl -n flux-system describe pod -l app=capacitor-next | sed -n '/Mounts:/,/Conditions:/p'
+```
+
+You should see:
+
+* Volume `kubeconfig` → ConfigMap `capacitor-next-kubeconfig`
+* Container mount `/home/nonroot/.kube` (which will expose a file named `config`)
+
+3. RBAC for the SA
+   Your pod will now authenticate using the SA token referenced in the kubeconfig. Verify it has the rights it needs:
+
+```bash
+kubectl -n flux-system auth can-i list pods --as=system:serviceaccount:flux-system:capacitor-next
+kubectl -n flux-system auth can-i list deployments --as=system:serviceaccount:flux-system:capacitor-next
+```
+
+(If either says “no”, tighten up `sa-rbac.yaml`.)
+
+4. Reconcile & watch rollout
+
+```bash
+flux reconcile kustomization apps -n flux-system
+kubectl -n flux-system rollout status deploy/capacitor-next
+kubectl -n flux-system logs deploy/capacitor-next -c app --tail=100
+```
+
+If you still see `open /home/nonroot/.kube/config: no such file or directory`, it’s almost always one of:
+
+* The CM key wasn’t named `config` (must be exactly that).
+* The CM isn’t in the kustomization (never applied).
+* A typo in the CM name under `volumes:`.
+
+Bonus: your `securityContext` now satisfies the PodSecurity warnings (drop ALL caps + APE=false + non-root), so those Flux messages should stop once this revision is applied.
+
