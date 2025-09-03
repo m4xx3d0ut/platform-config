@@ -1,0 +1,27 @@
+# gitops/apps/capacitor-next/ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: capacitor-next
+  namespace: flux-system
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    cert-manager.io/issuer: selfsigned-issuer
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "10"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: ["cap-next.core.home.arpa"]
+      secretName: capacitor-next-tls
+  rules:
+    - host: cap-next.core.home.arpa
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: capacitor-next
+                port:
+                  number: 3333
