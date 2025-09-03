@@ -15,5 +15,5 @@ COPY --from=builder /usr/local/bin/next /usr/local/bin/next
 USER 65532:65532
 EXPOSE 3333
 ENTRYPOINT ["/usr/local/bin/next"]
-CMD ["--port","3333","--auth","static"]
+CMD ["--port","3333"]
 

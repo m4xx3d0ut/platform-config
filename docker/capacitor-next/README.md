@@ -407,19 +407,103 @@ If you’d like, I can drop a second “viewer” instance manifest (minimal dif
 
 
 
+Yep—that’s the kubelet/containerd trying **HTTPS by default**. Two quick fixes; pick one. (You’ll do this on every MicroK8s node that pulls images.)
 
-Added a full **viewer-only** instance to the canvas:
+---
 
-* its own folder `gitops/apps/capacitor-next-view/`
-* SA+RBAC bound to `view`
-* separate static-auth Secret (SOPS it)
-* Deployment/Service/Ingress/NetPol (host `cap-next-view.core.home.arpa`)
-* top-level kustomization diff and rollout steps
+## Option A — add a per-registry `hosts.toml` (clean & upgrade-safe)
 
-Two reminders:
+```bash
+# 1) Create a containerd registry config for your host:port
+sudo mkdir -p /var/snap/microk8s/current/args/certs.d/reg.microk8s.core.home.arpa:32000
 
-* flip the **admin** instance’s ClusterRoleBinding to `admin` if you want write access there.
-* add DNS `cap-next-view.core.home.arpa → 192.168.29.15` to match your ingress IP.
+sudo tee /var/snap/microk8s/current/args/certs.d/reg.microk8s.core.home.arpa:32000/hosts.toml >/dev/null <<'EOF'
+server = "http://reg.microk8s.core.home.arpa:32000"
 
-Want me to also switch both instances to port **9000** to match your classic Capacitor, or leave them on 3333?
+[host."http://reg.microk8s.core.home.arpa:32000"]
+  capabilities = ["pull", "resolve", "push"]
+EOF
 
+# 2) Restart containerd (or microk8s) to pick it up
+sudo systemctl restart snap.microk8s.daemon-containerd.service
+# or
+sudo microk8s stop && sudo microk8s start
+```
+
+**Test from the node:**
+
+```bash
+sudo ctr -n k8s.io images pull --plain-http reg.microk8s.core.home.arpa:32000/capacitor-next:next-v0.5.0
+```
+
+If that pulls, delete the pending pod(s) to trigger a fresh pull:
+
+```bash
+kubectl -n flux-system delete pod -l app=capacitor-next
+kubectl -n flux-system delete pod -l app=capacitor-next-view
+```
+
+---
+
+## Option B — declare the HTTP mirror in containerd’s template
+
+(Works too; just remember upgrades may rewrite the template.)
+
+```bash
+sudo vi /var/snap/microk8s/current/args/containerd-template.toml
+```
+
+Add this block (or merge if present):
+
+```toml
+[plugins."io.containerd.grpc.v1.cri".registry.mirrors."reg.microk8s.core.home.arpa:32000"]
+  endpoint = ["http://reg.microk8s.core.home.arpa:32000"]
+```
+
+Restart containerd:
+
+```bash
+sudo systemctl restart snap.microk8s.daemon-containerd.service
+```
+
+---
+
+### If you ever switch to HTTPS with a self-signed CA
+
+Put your CA at:
+
+```
+/var/snap/microk8s/current/args/certs.d/reg.microk8s.core.home.arpa:32000/ca.crt
+```
+
+…and set `server = "https://reg.microk8s.core.home.arpa:32000"` in `hosts.toml`. No need for `skip_verify` if the CA is present.
+
+---
+
+## Also fix your PodSecurity “restricted” violation (shown in your logs)
+
+Add container-level securityContext to both Deployments so Flux can apply:
+
+```diff
+ # in gitops/apps/capacitor-next/deploy.yaml (and ...-view/deploy.yaml)
+       containers:
+         - name: app
+           image: reg.microk8s.core.home.arpa:32000/capacitor-next:next-v0.5.0
++          securityContext:
++            allowPrivilegeEscalation: false
++            capabilities:
++              drop: ["ALL"]
+```
+
+(You already have pod-level `seccompProfile` and `runAsNonRoot`; these two fields are what “restricted” still requires.)
+
+Commit & reconcile:
+
+```bash
+git add gitops/apps/capacitor-next/deploy.yaml gitops/apps/capacitor-next-view/deploy.yaml
+git commit -m "capacitornext: allow HTTP registry & satisfy PodSecurity restricted"
+git push
+flux reconcile kustomization apps -n flux-system
+```
+
+That’ll stop the HTTPS attempt, clear the `ErrImagePull`, and let the Kustomization apply cleanly.

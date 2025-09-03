@@ -24,10 +24,8 @@ spec:
           args:
             - "--port"
             - "3333"
-            - "--auth"
-            - "static"
-            # Optional: force a role for all visitors if supported by your release
-            # - "--static-role"; "viewer"  # or "admin"
+            - "--theme"
+            - "dark"
           ports:
             - containerPort: 3333
               name: http
