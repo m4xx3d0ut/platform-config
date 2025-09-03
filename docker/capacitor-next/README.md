@@ -250,11 +250,299 @@ flux reconcile kustomization apps -n flux-system
 
 
 
+---
 
 
+
+got it — here’s the **updated, no-auth “view-only”** rollout using the new path **`gitops/apps/capacitor-next-ro`** and host **`capacitor.core.home.arpa`**.
 
 ---
 
+# What you’ll get
+
+* **Deployment** (restricted PodSecurity): non-root, no priv-esc, drop all caps.
+* **Service** on port 80 → container 3333.
+* **Ingress** (no basic auth).
+* **Minimal RBAC** (read-only: get/list/watch).
+* **Optional NetworkPolicy** to allow only the ingress controller.
+* Tips to avoid the `rollingUpdate forbidden` reconciliation error.
+
+---
+
+# 0) Assumptions
+
+* Your image: `reg.microk8s.core.home.arpa:32000/capacitor-next:next-v0.5.0`
+* It can use **in-cluster** auth via ServiceAccount (no kubeconfig file needed).
+* NGINX Ingress Controller (class name `nginx`) is installed.
+* DNS for `capacitor.core.home.arpa` points to your ingress VIP.
+
+> If your binary still insists on `~/.kube/config`, either add a flag/env to use in-cluster config or (as a last resort) mount a minimal kubeconfig. The manifests below assume **in-cluster** use only.
+
+---
+
+# 1) Repo layout
+
+```
+gitops/apps/capacitor-next-ro/
+  ├─ kustomization.yaml
+  ├─ sa-rbac.yaml
+  ├─ deploy.yaml
+  ├─ service.yaml
+  ├─ ingress.yaml
+  └─ netpol.yaml              # optional but recommended
+```
+
+---
+
+# 2) Manifests (drop-in)
+
+### `gitops/apps/capacitor-next-ro/sa-rbac.yaml`
+
+```yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: capacitor-next-ro
+  namespace: flux-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: capacitor-next-ro-view
+  namespace: flux-system
+rules:
+  - apiGroups: [""]
+    resources: ["pods","namespaces"]
+    verbs: ["get","list","watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments","replicasets","statefulsets","daemonsets"]
+    verbs: ["get","list","watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: capacitor-next-ro-view
+  namespace: flux-system
+subjects:
+  - kind: ServiceAccount
+    name: capacitor-next-ro
+    namespace: flux-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: capacitor-next-ro-view
+```
+
+### `gitops/apps/capacitor-next-ro/deploy.yaml`
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: capacitor-next-ro
+  namespace: flux-system
+spec:
+  revisionHistoryLimit: 1
+  strategy:
+    type: Recreate
+  replicas: 1
+  selector:
+    matchLabels: { app: capacitor-next-ro }
+  template:
+    metadata:
+      labels: { app: capacitor-next-ro }
+    spec:
+      serviceAccountName: capacitor-next-ro
+      restartPolicy: Always
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: app
+          image: reg.microk8s.core.home.arpa:32000/capacitor-next:next-v0.5.0
+          imagePullPolicy: Always
+          args: ["--port","3333","--theme","dark"]
+          ports:
+            - containerPort: 3333
+              name: http
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits:   { cpu: 500m, memory: 384Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities: { drop: ["ALL"] }
+          readinessProbe:
+            httpGet: { path: "/", port: 3333 }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: { path: "/", port: 3333 }
+            periodSeconds: 20
+            timeoutSeconds: 3
+```
+
+### `gitops/apps/capacitor-next-ro/service.yaml`
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: capacitor-next-ro
+  namespace: flux-system
+spec:
+  type: ClusterIP
+  selector: { app: capacitor-next-ro }
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+```
+
+### `gitops/apps/capacitor-next-ro/ingress.yaml`
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: capacitor-next-ro
+  namespace: flux-system
+  annotations:
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      add_header Cache-Control "no-store";
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: capacitor.core.home.arpa
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: capacitor-next-ro
+                port:
+                  number: 80
+  # Add TLS if you terminate HTTPS here:
+  # tls:
+  #   - hosts: [capacitor.core.home.arpa]
+  #     secretName: capacitor-next-ro-tls
+```
+
+### `gitops/apps/capacitor-next-ro/netpol.yaml`  *(optional, adjust ns as needed)*
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: capacitor-next-ro-allow-ingress-only
+  namespace: flux-system
+spec:
+  podSelector:
+    matchLabels: { app: capacitor-next-ro }
+  policyTypes: ["Ingress","Egress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              # CHANGE THIS if your ingress controller runs in another ns (e.g. "ingress")
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - port: 3333
+          protocol: TCP
+  egress:
+    - {}   # allow all egress, or restrict if you prefer (API server is ClusterIP:443)
+```
+
+### `gitops/apps/capacitor-next-ro/kustomization.yaml`
+
+```yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: flux-system
+resources:
+  - sa-rbac.yaml
+  - deploy.yaml
+  - service.yaml
+  - ingress.yaml
+  - netpol.yaml
+commonLabels:
+  app: capacitor-next-ro
+```
+
+---
+
+# 3) Wire it into the parent and remove legacy entries
+
+Update your **parent** `gitops/apps/kustomization.yaml`:
+
+* **Add**: `- capacitor-next-ro/`
+* **Remove**: any old `- capacitor/` or `- capacitor-next/` lines
+
+Example (quick helpers):
+
+```bash
+# Add new directory
+git add gitops/apps/capacitor-next-ro
+
+# Remove legacy paths from parent
+sed -i '/^\s*-\s*capacitor\/\s*$/d' gitops/apps/kustomization.yaml
+sed -i '/^\s*-\s*capacitor-next\/\s*$/d' gitops/apps/kustomization.yaml
+
+# Ensure new path present
+grep -q 'capacitor-next-ro/' gitops/apps/kustomization.yaml || \
+  sed -i '/^resources:/a\  - capacitor-next-ro/' gitops/apps/kustomization.yaml
+
+git commit -m "apps: add capacitor-next-ro (view-only, no auth)"
+git push
+flux reconcile kustomization apps -n flux-system
+```
+
+---
+
+# 4) If reconciliation fails with `rollingUpdate forbidden`
+
+This indicates an old field manager owns `spec.strategy.rollingUpdate`. One-time clean reset:
+
+```bash
+flux suspend kustomization apps -n flux-system
+kubectl -n flux-system delete deploy capacitor-next capacitor-next-ro --ignore-not-found
+flux resume kustomization apps -n flux-system
+flux reconcile kustomization apps -n flux-system
+```
+
+---
+
+# 5) Verify
+
+```bash
+# Pods up
+kubectl -n flux-system get deploy,po -l app=capacitor-next-ro
+
+# Ingress present and points to service
+kubectl -n flux-system get ingress capacitor-next-ro
+kubectl -n flux-system describe ingress capacitor-next-ro | sed -n '/Rules:/,/Events:/p'
+
+# No-auth reachability (expect 200)
+curl -I http://capacitor.core.home.arpa/
+```
+
+---
+
+## Notes & gotchas
+
+* If the app **still** tries to read `~/.kube/config`, add the flag/env it expects to use in-cluster config. If that’s not available, create a very small kubeconfig that points to the in-cluster API using the SA token, and mount it to wherever the app expects (but prefer fixing the app).
+* If you enable **TLS**, remember to update your DNS (or cert) and add the `tls:` block in the Ingress.
+* If traffic is blocked after applying the **NetworkPolicy**, double-check the **ingress controller namespace** label in `netpol.yaml` (MicroK8s often uses `ingress` ns, not `ingress-nginx`).
+
+That’s it — this gets you a **view-only** capacitor-next at **`capacitor.core.home.arpa`**, **no authentication**, with clean Flux ownership and restricted security settings.
+
+
+
+
+
+
+--- --- ---
 
 
 
