@@ -724,3 +724,189 @@ If you still see `open /home/nonroot/.kube/config: no such file or directory`, i
 
 Bonus: your `securityContext` now satisfies the PodSecurity warnings (drop ALL caps + APE=false + non-root), so those Flux messages should stop once this revision is applied.
 
+
+
+
+
+
+
+
+Got it — you can keep using your existing SOPS-encrypted `capacitor-next-auth` Secret. Just add an `auth` key (htpasswd content) to **that same Secret**, and point the Ingress at it.
+
+### 1) Add `auth` to your SOPS secret
+
+Generate a bcrypt htpasswd line (recommended):
+
+```bash
+USER=admin
+PASS='choose-a-strong-password'
+htpasswd -nbB "$USER" "$PASS"
+# outputs: admin:$2y$05$...
+```
+
+Edit your SOPS file and add the `auth` key under `stringData` (SOPS will encrypt it because your policy matches `stringData`):
+
+```yaml
+# gitops/apps/capacitor-next/secret-auth.yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: capacitor-next-auth
+  namespace: flux-system
+type: Opaque
+stringData:
+  auth: |               # NEW — the htpasswd line(s)
+    admin:$2y$05$REDACTEDREDACTEDREDACTED
+sops:
+  # ... unchanged ...
+```
+
+> Tip: run `sops -e -i gitops/apps/capacitor-next/secret-auth.yaml` to edit in place so it stays encrypted.
+
+### 2) Enable basic auth on the Ingress (reuse the same Secret)
+
+Update (or confirm) these annotations and make the secret name point to `capacitor-next-auth`:
+
+```yaml
+# gitops/apps/capacitor-next/ingress.yaml
+metadata:
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    cert-manager.io/issuer: selfsigned-issuer
+    nginx.ingress.kubernetes.io/auth-type: basic
+    nginx.ingress.kubernetes.io/auth-secret: capacitor-next-auth
+    nginx.ingress.kubernetes.io/auth-realm: 'Authentication Required'
+```
+
+(Keep the TLS host matching your `rules.host`.)
+
+### 3) Commit & reconcile
+
+```bash
+git add gitops/apps/capacitor-next/secret-auth.yaml gitops/apps/capacitor-next/ingress.yaml
+git commit -m "capacitor-next: enable NGINX basic auth using existing SOPS secret"
+git push
+flux reconcile kustomization apps -n flux-system
+```
+
+### 4) Verify
+
+```bash
+# Ensure the secret now has an 'auth' key
+kubectl -n flux-system get secret capacitor-next-auth -o jsonpath='{.data.auth}' | base64 -d; echo
+
+# Expect 401 challenge then success with credentials
+curl -I https://capacitor-next.core.home.arpa
+curl -I -u admin:'choose-a-strong-password' https://capacitor-next.core.home.arpa
+```
+
+---
+
+#### If Flux still complains about `rollingUpdate` with `Recreate`
+
+That’s a one-time cleanup of an old field on the live object. Run:
+
+```bash
+kubectl -n flux-system patch deploy capacitor-next --type=json \
+  -p='[{"op":"remove","path":"/spec/strategy/rollingUpdate"}]'
+```
+
+Then reconcile again. After that, your Ingress should prompt for basic auth using the SOPS secret you already manage.
+
+
+
+
+---
+
+
+
+
+
+Short answer: **yes**—you can drop `AUTH` and `USERS` from the secret **as long as nothing else reads them**. From the manifests you uploaded, nothing does: your `Deployment` only uses `envFrom` (which blindly injects *all* keys), and your `Ingress` currently has **no** auth annotations—so those two keys aren’t doing anything for you.
+
+Two quick fixes to make this clean and to actually get Basic Auth working:
+
+## 1) Keep only the `auth` key in the Secret (for NGINX)
+
+Your SOPS-encrypted secret can safely be trimmed to just the `auth` key (htpasswd format). Leave the `sops:` block untouched.
+
+```yaml
+# gitops/apps/capacitor-next/secret-auth.yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: capacitor-next-auth
+  namespace: flux-system
+type: Opaque
+stringData:
+  auth: |               # htpasswd lines; NGINX expects the key to be literally "auth"
+    admin:$2y$05$REDACTEDREDACTEDREDACTED
+# (sops block unchanged)
+```
+
+## 2) Remove the secret from your Pod env entirely (more secure)
+
+Since the app doesn’t use those creds, stop injecting them into the container:
+
+```diff
+# gitops/apps/capacitor-next/deploy.yaml
+@@
+       containers:
+         - name: app
+@@
+-          envFrom:
+-            - secretRef:
+-                name: capacitor-next-auth
+```
+
+(Leaving the env var there is harmless functionally, but it leaks your htpasswd into the pod’s environment for no reason.)
+
+## 3) Add NGINX Ingress basic-auth annotations
+
+This is why you “don’t see a basic auth flow”: your `Ingress` doesn’t reference the secret yet.
+
+```yaml
+# gitops/apps/capacitor-next/ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: capacitor-next
+  namespace: flux-system
+  annotations:
+    nginx.ingress.kubernetes.io/auth-type: basic
+    nginx.ingress.kubernetes.io/auth-secret: capacitor-next-auth
+    nginx.ingress.kubernetes.io/auth-realm: 'Authentication Required'
+spec:
+  rules:
+    - host: <your.host>
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: capacitor-next
+                port:
+                  number: 3333
+```
+
+## Sanity checks
+
+* Verify the secret has only the `auth` key (and that it decodes to htpasswd):
+
+  ```bash
+  kubectl -n flux-system get secret capacitor-next-auth -o jsonpath='{.data}' | jq .
+  kubectl -n flux-system get secret capacitor-next-auth -o jsonpath='{.data.auth}' | base64 -d
+  ```
+* Commit & let Flux reconcile:
+
+  ```bash
+  git add .
+  git commit -m "capacitor-next: use Ingress basic auth; drop unused secret keys; stop env injection"
+  git push
+  flux reconcile kustomization apps -n flux-system
+  ```
+* Hit the host—browser should now prompt for Basic Auth.
+
+If you prefer to keep `envFrom` for later, you still **should** rename the secret keys you don’t want injected; but the cleaner pattern is to remove `envFrom` entirely when credentials are only for Ingress.
+
