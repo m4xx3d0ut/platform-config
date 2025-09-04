@@ -382,3 +382,224 @@ microk8s-host/
 
 That’s it—deploy, run, export, encrypt, commit.
 
+
+
+
+
+
+You can still delete because the **policy objects never got created** — your cluster has the VAP API (kubectl returns “No resources found”, not “no matches”), but Flux didn’t apply your two YAMLs.
+
+Here’s the tight path to get them applied and enforced:
+
+# 1) Make sure Flux is actually applying that folder
+
+In `gitops/clusters/microk8s-prod/kustomizations/`, create (or update) an index `kustomization.yaml` that lists **all** the Kustomization CRs in that folder, including the new `infra-policies.yaml`.
+
+```yaml
+# gitops/clusters/microk8s-prod/kustomizations/kustomization.yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - apps.yaml
+  - infra-core.yaml
+  - infra-crds.yaml
+  - infra-policies.yaml
+```
+
+(If this file already exists, just add `infra-policies.yaml` to `resources:`.)
+
+# 2) Keep your two policy files (with the earlier fixes)
+
+You already added:
+
+* `gitops/infra-policies/kustomization.yaml`  ✅
+* `gitops/infra-policies/deny-capacitor-ro-writes.yaml`  ✅
+* `gitops/infra-policies/deny-capacitor-ro-writes-binding.yaml`  ✅
+
+Make sure the binding uses `matchResources.resourceRules` (not top-level `operations`) and the policy name matches exactly.
+
+# 3) Reconcile and confirm the CRs exist
+
+```bash
+git add -A
+git commit -m "wire infra-policies into cluster kustomization index"
+git push
+
+# Kick the parent that owns the kustomizations folder.
+# (Replace NAME below with whatever Kustomization points to ./gitops/clusters/microk8s-prod.
+# Common names are 'cluster', 'microk8s-prod' or 'flux-system'. If unsure, list them:)
+kubectl -n flux-system get kustomizations.kustomize.toolkit.fluxcd.io
+
+# Then reconcile that root Kustomization, for example:
+flux reconcile kustomization microk8s-prod -n flux-system
+
+# Now you should see your child Kustomization show up:
+kubectl -n flux-system get kustomization infra-policies -o wide
+
+# And the policy objects:
+kubectl get validatingadmissionpolicies
+kubectl get validatingadmissionpolicybindings
+```
+
+# 4) Test a real write (RBAC will still say “yes”; admission should block it)
+
+```bash
+POD=$(kubectl -n flux-system get pod -o name | head -n1)
+
+# should be DENIED by the policy
+kubectl -n flux-system delete $POD \
+  --as=system:serviceaccount:flux-system:capacitor-next-ro \
+  --as-group=system:serviceaccounts \
+  --as-group=system:serviceaccounts:flux-system \
+  --as-group=system:authenticated
+```
+
+You should now get a validating admission **deny** with your custom message. If you want this to apply **only** in `flux-system`, add a namespace selector to the **Binding**:
+
+```yaml
+spec:
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: flux-system
+    resourceRules:
+      - apiGroups: ["", "*"]
+        apiVersions: ["*"]
+        operations: ["CREATE","UPDATE","DELETE"]
+        resources: ["*/*", "*"]
+```
+
+> Tip: if `kubectl get kustomization infra-policies -n flux-system` shows **NotFound**, the folder isn’t being applied by any parent Kustomization. The index file in step 1 is what guarantees Flux picks it up.
+
+
+
+---
+
+
+
+Yep — Flux isn’t applying your **infra-policies** because there’s no Flux **Kustomization CR** in the cluster that points at `./gitops/clusters/microk8s-prod/kustomizations` (so your new `infra-policies.yaml` file never gets created as a CR). You only have three child Kustomizations present: `apps`, `infra-core`, `infra-crds`.
+
+You’ve got two clean ways to fix it. Pick one.
+
+# Option 1 (recommended): add a “root” Kustomization CR for the kustomizations folder
+
+Create a Flux Kustomization that syncs `gitops/clusters/microk8s-prod/kustomizations` (which contains `apps.yaml`, `infra-core.yaml`, `infra-crds.yaml`, **and** your new `infra-policies.yaml`).
+
+```yaml
+# gitops/clusters/microk8s-prod/flux-system/cluster-root.yaml
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: cluster-root
+  namespace: flux-system
+spec:
+  interval: 10m
+  prune: true
+  wait: true
+  path: ./gitops/clusters/microk8s-prod/kustomizations
+  sourceRef:
+    kind: GitRepository
+    name: platform-config
+    namespace: flux-system
+```
+
+Then commit & push, and **apply this one file once** so Flux starts managing that folder:
+
+```bash
+git add gitops/clusters/microk8s-prod/flux-system/cluster-root.yaml
+git commit -m "Add root Kustomization to sync kustomizations/"
+git push
+
+kubectl apply -f gitops/clusters/microk8s-prod/flux-system/cluster-root.yaml
+flux reconcile kustomization cluster-root -n flux-system
+kubectl -n flux-system get kustomizations   # should now list infra-policies too
+```
+
+# Option 2: one-time apply just the infra-policies CR
+
+If you don’t want a root Kustomization yet, just apply the single CR so Flux starts syncing `gitops/infra-policies`:
+
+```bash
+kubectl apply -f gitops/clusters/microk8s-prod/kustomizations/infra-policies.yaml
+flux reconcile kustomization infra-policies -n flux-system
+```
+
+---
+
+## Also fix the Binding schema (tiny tweak)
+
+Make sure your **Binding** uses `resourceRules` (that’s where `operations` belongs). Example:
+
+```yaml
+# gitops/infra-policies/deny-capacitor-ro-writes-binding.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: deny-capacitor-ro-writes-binding
+spec:
+  policyName: deny-capacitor-ro-writes
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: flux-system  # or {} for all namespaces
+    resourceRules:
+      - apiGroups: ["", "apps", "batch"]
+        apiVersions: ["*"]
+        operations: ["CREATE","UPDATE","DELETE"]
+        resources:
+          - pods
+          - pods/exec
+          - pods/ephemeralcontainers
+          - pods/attach
+          - deployments
+          - replicasets
+          - statefulsets
+          - daemonsets
+          - jobs
+          - cronjobs
+```
+
+Policy stays as you had it:
+
+```yaml
+# gitops/infra-policies/deny-capacitor-ro-writes.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: deny-capacitor-ro-writes
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["", "apps", "batch"]
+        apiVersions: ["*"]
+        operations: ["*"]
+        resources: ["*"]
+  validations:
+    - expression: request.userInfo.username != "system:serviceaccount:flux-system:capacitor-next-ro"
+      message: "capacitor-next-ro is view-only; write-like operations are blocked by policy."
+```
+
+---
+
+## Verify it’s working
+
+After the CR exists and reconciles:
+
+```bash
+kubectl get validatingadmissionpolicies
+kubectl get validatingadmissionpolicybindings
+
+# try a write as the RO SA
+POD=$(kubectl -n flux-system get pod -o name | head -n1)
+kubectl -n flux-system delete $POD \
+  --as=system:serviceaccount:flux-system:capacitor-next-ro \
+  --as-group=system:serviceaccounts \
+  --as-group=system:serviceaccounts:flux-system \
+  --as-group=system:authenticated
+# expect: Denied with your policy message
+```
+
+If you still see “No resources found” for VAP/VAPB, Flux isn’t applying that folder yet — circle back to Option 1/2 above.
+
