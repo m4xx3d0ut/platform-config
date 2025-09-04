@@ -6,13 +6,12 @@ spec:
   policyName: deny-capacitor-ro-writes
   validationActions: [Deny]
   matchResources:
-    # To scope just the flux-system namespace, replace {} with the block below:
+    # To scope just the flux-system namespace, uncomment:
     # namespaceSelector:
     #   matchLabels:
     #     kubernetes.io/metadata.name: flux-system
     resourceRules:
-      - apiGroups: ["", "*"]
+      - apiGroups: ["*"]
         apiVersions: ["*"]
         operations: ["CREATE","UPDATE","DELETE"]
-        resources: ["*/*", "*"]
-
+        resources: ["*"]

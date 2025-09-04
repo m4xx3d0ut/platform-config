@@ -603,3 +603,168 @@ kubectl -n flux-system delete $POD \
 
 If you still see “No resources found” for VAP/VAPB, Flux isn’t applying that folder yet — circle back to Option 1/2 above.
 
+
+
+
+---
+
+
+
+# TODO: add to docs
+
+You’re super close—the only reason Option 1 isn’t reconciling is that the **`cluster-root` Kustomization CR doesn’t exist in the cluster yet.** Flux can’t “discover” it from Git; you need to `kubectl apply` that one file once.
+
+Do this:
+
+1. **Apply the root CR**
+
+```bash
+kubectl apply -f gitops/clusters/microk8s-prod/flux-system/cluster-root.yaml
+```
+
+2. **Kick both source and the new Kustomization**
+
+```bash
+flux reconcile source git platform-config -n flux-system
+flux reconcile kustomization cluster-root -n flux-system
+kubectl -n flux-system get kustomizations
+```
+
+You should now see `cluster-root` listed. Shortly after, you should also see a **new** child Kustomization named `infra-policies` (since `cluster-root` points at `gitops/clusters/microk8s-prod/kustomizations`, which contains `infra-policies.yaml`).
+
+3. **Confirm the child exists & is healthy**
+
+```bash
+kubectl -n flux-system get kustomization infra-policies -o wide
+flux events -n flux-system | grep infra-policies -i
+```
+
+4. **Verify the policies were created**
+
+```bash
+kubectl get validatingadmissionpolicies
+kubectl get validatingadmissionpolicybindings
+```
+
+If those still say “No resources found”, two quick checks:
+
+* **Make sure the folder kustomize includes the file.** `gitops/clusters/microk8s-prod/kustomizations/kustomization.yaml` must list `infra-policies.yaml`. (Your tree looks good, but the kustomization file itself needs that resource line.)
+* **VAP API present?**
+
+  ```bash
+  kubectl api-resources | grep -i ValidatingAdmissionPolicy
+  ```
+
+  If nothing prints, your API server build doesn’t expose VAP; use the RBAC-only “deny” approach I shared earlier.
+
+5. **(Optional now) direct-apply fallback**
+   If you prefer to skip the root for the moment, just apply the single child CR:
+
+```bash
+kubectl apply -f gitops/clusters/microk8s-prod/kustomizations/infra-policies.yaml
+flux reconcile kustomization infra-policies -n flux-system
+```
+
+6. **Final test (should be denied)**
+
+```bash
+POD=$(kubectl -n flux-system get pod -o name | head -n1)
+
+kubectl -n flux-system delete $POD \
+  --as=system:serviceaccount:flux-system:capacitor-next-ro \
+  --as-group=system:serviceaccounts \
+  --as-group=system:serviceaccounts:flux-system \
+  --as-group=system:authenticated
+```
+
+Expect a **Deny** with your policy’s message.
+
+---
+
+### Tiny spec nits to keep:
+
+* Your **Binding** should have `matchResources.resourceRules` with the `operations` + `resources`. (Sounds like you already fixed this.)
+* If you only want to guard **flux-system**, set:
+
+  ```yaml
+  namespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: flux-system
+  ```
+* Keep `dependsOn` in `infra-policies.yaml` if you want ordering after `infra-core`.
+
+
+
+
+
+
+Good catch. The log line tells us the issue:
+
+* `Kustomization/apps` → **“Reconciliation is suspended for this object.”** That one is paused.
+* `GitRepository/platform-config` → **“no changes since last reconciliation”** — Flux sees the repo but hasn’t been told about your new `infra-policies` Kustomization object yet.
+
+Right now the cluster only has these Kustomizations: `apps`, `infra-core`, `infra-crds`. Your new `infra-policies.yaml` exists **in git** but **is not applied to the cluster** (there’s no parent Kustomization pointing at it, and you haven’t `kubectl apply`’d it directly).
+
+Do this:
+
+1. (optional) Unsuspend the paused one so it behaves normally again
+
+```bash
+flux resume kustomization apps -n flux-system
+```
+
+2. **Apply the parent** you added (`cluster-root.yaml`) so Flux starts managing the whole folder that contains `infra-policies.yaml`:
+
+```bash
+kubectl apply -f gitops/clusters/microk8s-prod/flux-system/cluster-root.yaml
+flux reconcile source git platform-config -n flux-system
+flux reconcile kustomization cluster-root -n flux-system
+```
+
+3. **Verify the wiring**
+
+* The parent should point at the folder that contains the child YAMLs:
+
+  * `cluster-root.yaml` → `spec.path: ./gitops/clusters/microk8s-prod/kustomizations`
+* The file `gitops/clusters/microk8s-prod/kustomizations/kustomization.yaml` should include **infra-policies.yaml** in `resources` alongside the others:
+
+```yaml
+resources:
+  - apps.yaml
+  - infra-core.yaml
+  - infra-crds.yaml
+  - infra-policies.yaml   # <- make sure this line is present
+```
+
+4. Check it shows up and the policy objects exist:
+
+```bash
+kubectl -n flux-system get kustomizations
+kubectl -n flux-system get kustomization infra-policies -o wide
+kubectl get validatingadmissionpolicies
+kubectl get validatingadmissionpolicybindings
+```
+
+If you’d rather skip the parent, just apply the child directly:
+
+```bash
+kubectl apply -f gitops/clusters/microk8s-prod/kustomizations/infra-policies.yaml
+flux reconcile kustomization infra-policies -n flux-system
+```
+
+Gotchas I noticed earlier and worth double-checking:
+
+* Ensure the filename is `kustomization.yaml` (you had a `.ymal` typo before; it’s fixed in your latest tree).
+* `spec.path` values are **repo-root–relative**; don’t move files unless you also update the path.
+* Your **Binding** limits operations, so RBAC may still say “can-i: yes” — the **admission** should be what blocks the delete/exec once the policy is actually applied.
+
+After the above, a delete like this should fail with a VAP denial:
+
+```bash
+POD=$(kubectl -n flux-system get pod -o name | head -n1)
+kubectl -n flux-system delete $POD \
+  --as=system:serviceaccount:flux-system:capacitor-next-ro \
+  --as-group=system:serviceaccounts \
+  --as-group=system:serviceaccounts:flux-system \
+  --as-group=system:authenticated
+```
