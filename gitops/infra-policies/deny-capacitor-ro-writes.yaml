@@ -1,0 +1,26 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: deny-capacitor-ro-writes
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["", "apps", "batch"]
+        apiVersions: ["*"]
+        operations: ["*"]              # we’ll filter to write ops in the Binding
+        resources:
+          - pods
+          - pods/exec
+          - pods/ephemeralcontainers
+          - pods/attach
+          - deployments
+          - replicasets
+          - statefulsets
+          - daemonsets
+          - jobs
+          - cronjobs
+  validations:
+    - expression: request.userInfo.username != "system:serviceaccount:flux-system:capacitor-next-ro"
+      message: "capacitor-next-ro is view-only; write-like operations are blocked by policy."
+
