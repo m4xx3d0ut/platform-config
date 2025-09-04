@@ -498,6 +498,7 @@ git push
 flux reconcile kustomization apps -n flux-system
 ```
 
+
 ---
 
 # 4) If reconciliation fails with `rollingUpdate forbidden`
