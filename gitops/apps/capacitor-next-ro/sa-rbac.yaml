@@ -5,9 +5,10 @@ metadata:
   namespace: flux-system
 ---
 apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
+kind: RoleBinding
 metadata:
   name: capacitor-next-ro-view
+  namespace: flux-system
 subjects:
   - kind: ServiceAccount
     name: capacitor-next-ro
