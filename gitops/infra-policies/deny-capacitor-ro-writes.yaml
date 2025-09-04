@@ -8,15 +8,20 @@ spec:
     resourceRules:
       - apiGroups: ["", "apps", "batch"]
         apiVersions: ["*"]
-        operations: ["*"]              # we’ll filter to write ops in the Binding
+        operations: ["*"]
         resources:
           - pods
           - pods/exec
-          - pods/ephemeralcontainers
           - pods/attach
+          - pods/portforward
+          - pods/eviction
+          - pods/ephemeralcontainers
           - deployments
+          - deployments/scale
           - replicasets
+          - replicasets/scale
           - statefulsets
+          - statefulsets/scale
           - daemonsets
           - jobs
           - cronjobs

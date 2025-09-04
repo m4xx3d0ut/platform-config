@@ -768,3 +768,109 @@ kubectl -n flux-system delete $POD \
   --as-group=system:serviceaccounts:flux-system \
   --as-group=system:authenticated
 ```
+
+
+
+
+
+
+---
+
+
+
+
+
+
+No move needed—the folder can stay at `gitops/infra-policies/`. The reconcile error is purely schema: your **Binding** mixes `*` with specific values, which the API rejects.
+
+Fix it like this:
+
+### 1) Tighten the Policy to only write-like ops
+
+```yaml
+# gitops/infra-policies/deny-capacitor-ro-writes.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: deny-capacitor-ro-writes
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    operations: ["CREATE","UPDATE","DELETE","CONNECT"]   # <- limit ops here
+    resourceRules:
+      - apiGroups: ["", "apps", "batch"]
+        apiVersions: ["*"]
+        resources:
+          - pods
+          - pods/exec
+          - pods/ephemeralcontainers
+          - pods/attach
+          - deployments
+          - replicasets
+          - statefulsets
+          - daemonsets
+          - jobs
+          - cronjobs
+  validations:
+    - expression: request.userInfo.username != "system:serviceaccount:flux-system:capacitor-next-ro"
+      message: "capacitor-next-ro is view-only; write-like operations are blocked by policy."
+```
+
+### 2) Simplify the Binding (don’t mix wildcards)
+
+Either **drop the rules entirely** (let the policy scope do the work) and optionally scope by namespace:
+
+```yaml
+# gitops/infra-policies/deny-capacitor-ro-writes-binding.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: deny-capacitor-ro-writes-binding
+spec:
+  policyName: deny-capacitor-ro-writes
+  validationActions: [Deny]
+  matchResources:
+    # optional namespace scoping:
+    # namespaceSelector:
+    #   matchLabels:
+    #     kubernetes.io/metadata.name: flux-system
+```
+
+—or, if you prefer rules in the Binding, **use only wildcards** (no mixing):
+
+```yaml
+spec:
+  policyName: deny-capacitor-ro-writes
+  validationActions: [Deny]
+  matchResources:
+    resourceRules:
+      - apiGroups: ["*"]
+        apiVersions: ["*"]
+        operations: ["CREATE","UPDATE","DELETE","CONNECT"]
+        resources: ["*"]
+```
+
+### 3) Apply & reconcile
+
+```bash
+kubectl apply -f gitops/infra-policies/deny-capacitor-ro-writes.yaml
+kubectl apply -f gitops/infra-policies/deny-capacitor-ro-writes-binding.yaml
+
+flux reconcile source git platform-config -n flux-system
+flux reconcile kustomization cluster-root -n flux-system
+flux get kustomizations -n flux-system
+```
+
+### 4) Verify
+
+```bash
+kubectl get validatingadmissionpolicies
+kubectl get validatingadmissionpolicybindings
+# try an exec/delete as the RO SA (should be denied now)
+```
+
+Notes:
+
+* `kubectl auth can-i` may still say “yes” (RBAC), but the **admission policy** will block the actual action.
+* Your Kustomization wiring is fine: `cluster-root` → `kustomizations/kustomization.yaml` → `infra-policies.yaml` → `path: ./gitops/infra-policies`. No relocation required.
+

@@ -4,7 +4,7 @@ metadata:
   name: deny-capacitor-ro-writes-binding
 spec:
   policyName: deny-capacitor-ro-writes
-  validationActions: [Deny]
+  validationActions: ["Deny","Audit"]
   matchResources:
     # To scope just the flux-system namespace, uncomment:
     # namespaceSelector:
@@ -13,5 +13,5 @@ spec:
     resourceRules:
       - apiGroups: ["*"]
         apiVersions: ["*"]
-        operations: ["CREATE","UPDATE","DELETE"]
+        operations: ["CREATE","UPDATE","DELETE","CONNECT"]
         resources: ["*"]
