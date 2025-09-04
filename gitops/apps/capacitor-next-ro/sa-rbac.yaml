@@ -1,4 +1,9 @@
-# replace your sa-rbac.yaml with this block (keep the ServiceAccount as-is)
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: capacitor-next-ro
+  namespace: flux-system
+---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
