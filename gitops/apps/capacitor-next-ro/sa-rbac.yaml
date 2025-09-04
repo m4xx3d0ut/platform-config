@@ -5,21 +5,6 @@ metadata:
   namespace: flux-system
 ---
 apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: capacitor-next-ro-view
-rules:
-  - apiGroups: [""]
-    resources: ["pods","namespaces"]
-    verbs: ["get","list","watch"]
-  - apiGroups: ["apps"]
-    resources: ["deployments","replicasets","statefulsets","daemonsets"]
-    verbs: ["get","list","watch"]
-  - apiGroups: [""]
-    resources: ["events"]
-    verbs: ["get","list","watch"]
----
-apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
   name: capacitor-next-ro-view
@@ -30,4 +15,4 @@ subjects:
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: capacitor-next-ro-view
+  name: view
