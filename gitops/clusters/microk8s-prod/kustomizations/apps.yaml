@@ -7,7 +7,7 @@ spec:
   interval: 5m
   timeout: 10m
   prune: true
-  suspend: true   # <<< TODO: apps (incl. Gitea) PAUSED for now
+  suspend: true
   dependsOn:
     - name: infra-core
   sourceRef:
