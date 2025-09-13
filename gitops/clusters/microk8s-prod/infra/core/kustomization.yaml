@@ -8,3 +8,5 @@ resources:
   - helmrepo-prometheus-community.yaml
   - helmrepo-bitnami.yaml
   - helmrepo-bitnami-oci.yaml
+  - helmrepo-nvidia.yaml
+  - runtimeclass-nvidia.yaml

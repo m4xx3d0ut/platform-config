@@ -3,4 +3,3 @@ kind: Kustomization
 resources:
   - deny-capacitor-ro-writes.yaml
   - deny-capacitor-ro-writes-binding.yaml
-
