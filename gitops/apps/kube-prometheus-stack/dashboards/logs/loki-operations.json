@@ -1,0 +1,43 @@
+{
+  "title": "Loki – Operations",
+  "timezone": "browser",
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Log lines /s by namespace",
+      "datasource": {"type":"loki","uid":"loki"},
+      "targets": [
+        { "expr": "sum by (namespace) (rate({cluster=\"corelocal\"}[5m]))" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Error log lines /s (namespace)",
+      "datasource": {"type":"loki","uid":"loki"},
+      "targets": [
+        { "expr": "sum by (namespace) (rate({cluster=\"corelocal\"} |= \"error\" [5m]))" }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Top chatty pods (last 5m)",
+      "datasource": {"type":"loki","uid":"loki"},
+      "targets": [
+        { "expr": "topk(10, sum by (pod) (rate({pod!=\"\"}[5m])))" }
+      ]
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "namespace",
+        "type": "query",
+        "datasource": {"type":"loki","uid":"loki"},
+        "query": "label_values({cluster=\"corelocal\"}, namespace)",
+        "current": {"text":"all","value":""}
+      }
+    ]
+  },
+  "schemaVersion": 38
+}
+

@@ -9,3 +9,9 @@ resources:
   - capacitor-next/
   - capacitor-next-ro/
   - cm/
+  - minio/
+  - mimir/
+  - loki/
+  - tempo/
+  - kube-prometheus-stack/
+  - alloy/

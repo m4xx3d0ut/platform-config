@@ -4,3 +4,7 @@ resources:
   - helmrepo-gitea.yaml
   - helmrepo-local-oci.yaml
   - gitrepo-helm-actions.yaml
+  - helmrepo-grafana.yaml
+  - helmrepo-prometheus-community.yaml
+  - helmrepo-bitnami.yaml
+  - helmrepo-bitnami-oci.yaml

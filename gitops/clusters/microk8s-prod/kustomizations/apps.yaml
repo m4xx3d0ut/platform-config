@@ -7,7 +7,7 @@ spec:
   interval: 5m
   timeout: 10m
   prune: true
-  suspend: true
+  suspend: false
   dependsOn:
     - name: infra-core
   sourceRef:
