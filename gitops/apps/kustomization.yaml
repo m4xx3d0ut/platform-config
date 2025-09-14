@@ -16,3 +16,4 @@ resources:
   - kube-prometheus-stack/
   - alloy/
   - gpu-operator/
+  - ci-access/
