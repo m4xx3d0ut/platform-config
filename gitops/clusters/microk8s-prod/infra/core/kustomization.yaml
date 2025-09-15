@@ -10,3 +10,4 @@ resources:
   - helmrepo-bitnami-oci.yaml
   - helmrepo-nvidia.yaml
   - runtimeclass-nvidia.yaml
+  - helmrepo-flagger.yaml

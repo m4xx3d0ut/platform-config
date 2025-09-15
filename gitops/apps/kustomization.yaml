@@ -17,3 +17,4 @@ resources:
   - alloy/
   - gpu-operator/
   - ci-access/
+  - flagger/
