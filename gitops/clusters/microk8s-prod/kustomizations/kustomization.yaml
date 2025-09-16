@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - apps.yaml
   - infra-core.yaml
+  - infra-ai.yaml
   - infra-crds.yaml
   - infra-policies.yaml
-
+  - ai-system.yaml
