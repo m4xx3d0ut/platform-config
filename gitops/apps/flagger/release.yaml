@@ -21,6 +21,8 @@ spec:
         namespace: flux-system
   values:
     meshProvider: nginx
-    metricsServer: "http://kube-prom-prometheus.monitoring:9090"
-    logLevel: info
+    metricsServer: "http://kube-prometheus-stack-prometheus.monitoring:9090"
+    extraArgs:
+      - "-enable-config-tracking=true"
+      - "-slack-user=flagger"
 
