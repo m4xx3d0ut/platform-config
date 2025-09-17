@@ -1,0 +1,15 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: apps-ca-portal
+  namespace: flux-system
+spec:
+  interval: 10m
+  sourceRef:
+    kind: GitRepository
+    name: platform-config
+  path: ./gitops/apps/ca-portal
+  prune: true
+  wait: true
+  dependsOn:
+    - name: infra-trust-manager

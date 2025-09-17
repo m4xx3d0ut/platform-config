@@ -11,3 +11,4 @@ resources:
   - helmrepo-nvidia.yaml
   - runtimeclass-nvidia.yaml
   - helmrepo-flagger.yaml
+  - helmrepo-jetstack.yaml

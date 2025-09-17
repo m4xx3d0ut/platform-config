@@ -7,3 +7,6 @@ resources:
   - infra-crds.yaml
   - infra-policies.yaml
   - ai-system.yaml
+  - infra-cert-manager.yaml
+  - infra-trust-manager.yaml
+  - apps-ca-portal.yaml
