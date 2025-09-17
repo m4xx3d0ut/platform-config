@@ -4,12 +4,12 @@ metadata:
   name: infra-trust-manager
   namespace: flux-system
 spec:
-  interval: 10m
   sourceRef:
     kind: GitRepository
     name: platform-config
   path: ./gitops/infra/trust-manager
   prune: true
   wait: true
+  interval: 10m
   dependsOn:
     - name: infra-cert-manager

@@ -12,4 +12,4 @@ spec:
   prune: true
   wait: true
   dependsOn:
-    - name: infra-trust-manager
+    - name: infra-trust-bundle

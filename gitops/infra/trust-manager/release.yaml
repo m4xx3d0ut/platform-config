@@ -5,6 +5,10 @@ metadata:
   namespace: cert-manager
 spec:
   interval: 10m
+  install:
+    crds: Create
+  upgrade:
+    crds: Create
   chart:
     spec:
       chart: trust-manager

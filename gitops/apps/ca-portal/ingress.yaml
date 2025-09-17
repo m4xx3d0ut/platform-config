@@ -4,11 +4,14 @@ metadata:
   name: ca-portal
   namespace: ca-portal
   annotations:
-    nginx.ingress.kubernetes.io/ssl-redirect: "false"  # keep HTTP for bootstrap
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
 spec:
   ingressClassName: nginx
+  tls:
+    - hosts: ["ca.core.home.arpa"]
+      secretName: ca-portal-tls
   rules:
-    - host: ca.home.arpa
+    - host: ca.core.home.arpa
       http:
         paths:
           - path: /
@@ -18,4 +21,3 @@ spec:
                 name: ca-portal
                 port:
                   number: 80
-

@@ -9,4 +9,5 @@ resources:
   - ai-system.yaml
   - infra-cert-manager.yaml
   - infra-trust-manager.yaml
+  - infra-trust-bundle.yaml
   - apps-ca-portal.yaml

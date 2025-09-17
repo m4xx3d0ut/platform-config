@@ -16,12 +16,16 @@ spec:
           image: alpine:3.20
           command: ["/bin/sh","-c"]
           args:
-            - set -euo pipefail
+            - |
+              set -euo pipefail
+              apk add --no-cache openssl
               cp /ca/ca.crt /work/org-root-ca.crt
               openssl x509 -outform der -in /ca/ca.crt -out /work/org-root-ca.der
           volumeMounts:
-            - { name: ca-bundle, mountPath: /ca }
-            - { name: downloads, mountPath: /work }
+            - name: ca-bundle
+              mountPath: /ca
+            - name: downloads
+              mountPath: /work
       containers:
         - name: nginx
           image: ghcr.io/nginxinc/nginx-unprivileged:alpine

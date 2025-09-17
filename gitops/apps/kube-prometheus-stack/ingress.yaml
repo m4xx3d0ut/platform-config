@@ -3,10 +3,8 @@ kind: Ingress
 metadata:
   name: grafana
   namespace: monitoring
-  annotations:
-    kubernetes.io/ingress.class: nginx
-    cert-manager.io/cluster-issuer: git-local
 spec:
+  ingressClassName: nginx
   tls:
     - hosts: [grafana.core.home.arpa]
       secretName: grafana-tls
@@ -21,4 +19,3 @@ spec:
                 name: kube-prometheus-stack-grafana
                 port:
                   number: 80
-

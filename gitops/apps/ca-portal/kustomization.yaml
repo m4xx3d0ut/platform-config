@@ -2,7 +2,16 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - namespace.yaml
-  - site-configmap.yaml
   - deploy.yaml
   - ingress.yaml
+  - certificate.yaml
+
+configMapGenerator:
+  - name: ca-portal-site
+    namespace: ca-portal
+    files:
+      - index.html=site/index.html
+
+generatorOptions:
+  disableNameSuffixHash: true
 

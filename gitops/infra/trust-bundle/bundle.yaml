@@ -8,7 +8,6 @@ spec:
     - secret:
         name: org-root-ca-secret
         key: tls.crt
-        namespace: cert-manager
   target:
     configMap:
       key: ca.crt

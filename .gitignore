@@ -11,3 +11,4 @@ live-export/
 *.tmp
 
 local-*
+org-root-ca.crt
