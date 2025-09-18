@@ -4,7 +4,6 @@ resources:
   - namespace.yaml
   - deploy.yaml
   - ingress.yaml
-  - certificate.yaml
 
 configMapGenerator:
   - name: ca-portal-site
@@ -14,4 +13,3 @@ configMapGenerator:
 
 generatorOptions:
   disableNameSuffixHash: true
-

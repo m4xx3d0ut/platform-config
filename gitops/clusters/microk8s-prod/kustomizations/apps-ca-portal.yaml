@@ -4,11 +4,11 @@ metadata:
   name: apps-ca-portal
   namespace: flux-system
 spec:
+  path: ./gitops/apps/ca-portal/modes/bootstrap
   interval: 10m
   sourceRef:
     kind: GitRepository
     name: platform-config
-  path: ./gitops/apps/ca-portal
   prune: true
   wait: true
   dependsOn:
