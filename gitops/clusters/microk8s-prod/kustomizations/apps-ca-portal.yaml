@@ -4,7 +4,7 @@ metadata:
   name: apps-ca-portal
   namespace: flux-system
 spec:
-  path: ./gitops/apps/ca-portal/modes/bootstrap
+  path: ./gitops/apps/ca-portal/overlays/secure
   interval: 10m
   sourceRef:
     kind: GitRepository

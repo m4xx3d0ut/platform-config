@@ -18,4 +18,3 @@ resources:
   - gpu-operator/
   - ci-access/
   - flagger/
-  - ca-portal/
