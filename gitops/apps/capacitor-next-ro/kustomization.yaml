@@ -3,6 +3,7 @@ kind: Kustomization
 namespace: flux-system
 resources:
   - sa-rbac.yaml
+  - certificate-capacitor-next-ro.yaml
   - deploy.yaml
   - service.yaml
   - ingress.yaml

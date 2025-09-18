@@ -474,3 +474,279 @@ git push
 * The portal only ever mounts the **public** cert via ConfigMap; it never sees the private key.
 * For fleets, consider enabling Chrome/Chromium **ImportEnterpriseRoots** policy or importing your CA into NSS with `certutil`.
 * Prefer an **offline root + in-cluster intermediate** for long-term ops.
+
+---
+
+# Extended: App TLS Setup & Troubleshooting
+
+## A) App TLS wiring pattern (the “one file per app” rule)
+
+**Goal:** each app/hostname has a `Certificate` in the **same namespace as the app/ingress**, and the Ingress `tls.secretName` points to it. TLS terminates at ingress-nginx.
+
+**Template**
+
+```
+gitops/apps/<app>/
+  ├─ kustomization.yaml         # includes release/manifests + certificate
+  ├─ release.yaml               # (if HelmRelease)
+  ├─ ingress.yaml               # has tls[].secretName that matches the Certificate
+  └─ certificate-<app>.yaml     # cert-manager Certificate for the host
+```
+
+**Certificate (generic)**
+
+```yaml
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: <app>-tls
+  namespace: <app-namespace>
+spec:
+  secretName: <app>-tls
+  dnsNames: ["<host.example.local>"]
+  issuerRef: { name: org-ca, kind: ClusterIssuer }
+  privateKey: { algorithm: RSA, size: 2048 }
+  # duration/renewBefore optional; cert-manager sensible defaults are fine
+```
+
+**Ingress (generic)**
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: <app>
+  namespace: <app-namespace>
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+spec:
+  ingressClassName: nginx          # be explicit; avoids multi-controller surprises
+  tls:
+    - secretName: <app>-tls
+      hosts: ["<host.example.local>"]   # must EXACTLY match rule host
+  rules:
+    - host: <host.example.local>
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: <svc>, port: { number: 80 } } }
+```
+
+**Kustomization (generic)**
+
+```yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - release.yaml        # if HelmRelease is used
+  - ingress.yaml
+  - certificate-<app>.yaml
+```
+
+**Namespace needs the trust bundle only if pods validate internal TLS**
+
+```bash
+kubectl label namespace <app-namespace> trust-bundle=true --overwrite
+```
+
+Mount/use `org-root-bundle` only when workloads must trust *other* internal services. Ingress itself does **not** need this.
+
+---
+
+## B) Quick verify (copy/paste friendly)
+
+```bash
+# 1) Flux objects
+flux get kustomizations -A
+
+# 2) Certs + issuer health
+kubectl -n cert-manager get pods
+kubectl get clusterissuer org-ca -o wide
+kubectl -A get certificate
+
+# 3) App’s cert + secret present?
+kubectl -n <ns> get certificate <app>-tls -o wide
+kubectl -n <ns> get secret <app>-tls
+
+# 4) Ingress wiring is exact?
+kubectl -n <ns> get ingress <app> -o yaml | yq '.spec | {ingressClassName, tls, rules}'
+
+# 5) What cert is actually served (SNI):
+openssl s_client -connect <host>:443 -servername <host> -showcerts </dev/null \
+ | openssl x509 -noout -subject -issuer -fingerprint -sha256
+
+# 6) Client path test (no -k if client trusts your org CA):
+curl -I https://<host>/
+```
+
+> Heads-up: Ingress cert/secret updates do **not** roll your app Pods; nginx hot-reloads the secret.
+
+---
+
+## C) Troubleshooting matrix (symptom → cause → fix)
+
+### 1) Browser/`openssl` shows **“Kubernetes Ingress Controller Fake Certificate”**
+
+**Cause:** nginx is not using your TLS secret (Ingress not admitted or host/secret mismatch).
+**Fix:**
+
+```bash
+# bind to the right controller
+kubectl -n <ns> patch ingress <app> --type=merge -p '{"spec":{"ingressClassName":"nginx"}}'
+
+# ensure TLS hosts EXACTLY match the rule host
+kubectl -n <ns> patch ingress <app> --type=json \
+  -p='[{"op":"replace","path":"/spec/tls/0/hosts","value":["<host>"]}]'
+
+# nudge reload if needed
+kubectl -n ingress-nginx rollout restart deploy/ingress-nginx-controller
+```
+
+### 2) `curl` works with `-k` but fails without it as “self-signed”
+
+**Cause (A):** client doesn’t trust your org root. Install the CA.
+**Cause (B):** nginx is serving its default self-signed (see #1).
+**Fix:** For (A) import CA; for (B) fix Ingress admission/hosts/secret as above.
+
+### 3) `Certificate` stuck `READY=False` or no Secret created
+
+**Cause:** issuer not Ready, approver/controller stuck, or CSR sign error.
+**Fix:**
+
+```bash
+# describe shows exact reason
+kubectl -n <ns> describe certificate <app>-tls
+kubectl -n <ns> get certificaterequests \
+  -l cert-manager.io/certificate-name=<app>-tls
+kubectl -n <ns> describe certificaterequest <name>
+
+# issuer + CA secret healthy?
+kubectl get clusterissuer org-ca -o yaml | sed -n '1,120p'
+kubectl -n cert-manager get secret org-root-ca-secret
+
+# restart cert-manager if controllers look wedged
+kubectl -n cert-manager logs deploy/cert-manager --tail=200
+```
+
+### 4) `Certificate` Ready but Secret looks wrong or nginx ignores it
+
+**Cause:** stale/invalid secret data.
+**Fix:** delete secret + force re-issue (safe; pods won’t roll):
+
+```bash
+kubectl -n <ns> delete secret <app>-tls --ignore-not-found
+kubectl -n <ns> annotate certificate <app>-tls \
+  cert-manager.io/renewal-reason=force-rotate-$(date +%s) --overwrite
+kubectl -n <ns> get certificate <app>-tls -w
+```
+
+### 5) Multiple Ingress controllers present
+
+**Cause:** wrong controller picking (no default class).
+**Fix:** set `spec.ingressClassName: nginx` on every Ingress and verify DNS points to the nginx controller Service IP.
+
+### 6) Hostname mismatch between `rules[].host` and `tls[].hosts[]`
+
+**Cause:** SNI mismatch → default cert served.
+**Fix:** make them **identical** (string-equal).
+
+### 7) HSTS forces HTTPS during bootstrap
+
+**Cause:** browser cached HSTS from earlier.
+**Fix:** use the HTTP-only bootstrap overlay or clear HSTS (`chrome://net-internals/#hsts`).
+
+---
+
+## D) Operations & hygiene
+
+* **Names & shape:** `certificate-<app>.yaml`, secret `=<app>-tls`, keep per-app in app namespace.
+* **Rotation:** instant re-issue:
+
+  ```bash
+  kubectl -n <ns> annotate certificate <app>-tls cert-manager.io/renewal-reason=force-$(date +%s) --overwrite
+  ```
+* **Secret recreation:** delete the TLS secret to have cert-manager recreate it (safe for Ingress).
+* **No pod restarts:** Ingress terminates TLS; app pods unaffected by cert renewals.
+* **Durations:** leave defaults or set `duration/renewBefore` per app; central policy via Kustomize patches if desired.
+* **Trust bundle:** label namespaces that need to *trust* your internal root:
+  `kubectl label ns <ns> trust-bundle=true --overwrite`
+* **Flux ordering:** `cert-manager` → `trust-manager` → `trust-bundle` → **apps** (use `dependsOn` in cluster Kustomizations).
+
+---
+
+## E) Worked example: Gitea
+
+```
+gitops/apps/gitea/
+├─ kustomization.yaml
+├─ release.yaml
+└─ certificate-gitea.yaml
+```
+
+**certificate-gitea.yaml**
+
+```yaml
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: gitea-core-tls
+  namespace: git-local
+spec:
+  secretName: gitea-core-tls
+  dnsNames: ["gitea.core.home.arpa"]
+  issuerRef: { name: org-ca, kind: ClusterIssuer }
+  privateKey: { algorithm: RSA, size: 2048 }
+```
+
+**ingress (values or manifest)**
+
+```yaml
+spec:
+  ingressClassName: nginx
+  tls:
+    - secretName: gitea-core-tls
+      hosts: [ "gitea.core.home.arpa" ]
+```
+
+**verify**
+
+```bash
+kubectl -n git-local get certificate gitea-core-tls -o wide
+kubectl -n git-local get secret gitea-core-tls
+curl -I https://gitea.core.home.arpa/
+```
+
+---
+
+## F) “Why am I still seeing the fake cert?” (90-second checklist)
+
+1. `kubectl -n <ns> get secret <app>-tls` → exists and `type=kubernetes.io/tls`?
+2. `kubectl -n <ns> get ingress <app> -o yaml` → `ingressClassName: nginx` and **exact host match** under `tls.hosts` + `rules.host`?
+3. `kubectl get ingressclass` → do you have a default class? If not, step 2 is mandatory.
+4. `kubectl -n ingress-nginx logs deploy/ingress-nginx-controller --tail=200` → any “secret not found/invalid” lines?
+5. Restart controller once to force reload:
+
+   ```bash
+   kubectl -n ingress-nginx rollout restart deploy/ingress-nginx-controller
+   ```
+
+---
+
+### Bonus: quick “SNI vs Secret” diff helper
+
+```bash
+HOST=<host.example.local>; NS=<ns>; SEC=<app>-tls
+echo "== served cert =="
+openssl s_client -connect ${HOST}:443 -servername ${HOST} </dev/null 2>/dev/null \
+ | openssl x509 -noout -subject -issuer -fingerprint -sha256
+echo "== secret cert =="
+kubectl -n ${NS} get secret ${SEC} -o jsonpath='{.data.tls\.crt}' \
+ | base64 -d | openssl x509 -noout -subject -issuer -fingerprint -sha256
+```
+
+If both fingerprints match, nginx is serving your secret. If not, fix the Ingress binding/hosts.
+
+---
+
