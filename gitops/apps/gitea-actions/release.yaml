@@ -66,6 +66,9 @@ spec:
               -e DOCKER_HOST=tcp://docker:2376
               -e DOCKER_TLS_VERIFY=1
               -e DOCKER_CERT_PATH=/certs/client
+              -e SSL_CERT_FILE=/usr/local/share/ca-certificates/gitea-root.crt
+              -e NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/gitea-root.crt
+              -e CURL_CA_BUNDLE=/usr/local/share/ca-certificates/gitea-root.crt
               -v /certs/client:/certs/client:ro
               -v /usr/local/share/ca-certificates/gitea-root.crt:/usr/local/share/ca-certificates/gitea-root.crt:ro
               --add-host=docker:host-gateway
@@ -79,6 +82,13 @@ spec:
         env:
           - name: DOCKER_TLS_CERTDIR
             value: "/certs"
+        command:
+          - sh
+          - -c
+          - |
+            update-ca-certificates
+            exec dockerd-entrypoint.sh "$@"
+          - --
         extraVolumeMounts:
           - name: gitea-cert
             mountPath: /usr/local/share/ca-certificates/gitea-root.crt
@@ -91,8 +101,6 @@ spec:
         extraEnvs:
           - name: DOCKER_IPTABLES_LEGACY
             value: "1"
-        command:
-          - dockerd-entrypoint.sh
         args:
           - --host=tcp://0.0.0.0:2376
           - --host=unix:///var/run/docker.sock

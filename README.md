@@ -201,10 +201,20 @@ statefulset:
       runner:
         # insecure: true
 
-  # Trust the same certificate the ingress serves
-  extraVolumes:
-    - name: gitea-cert
-      secret:
+  # Ensure the DinD sidecar trusts the same CA before dockerd starts
+  dind:
+    command:
+      - sh
+      - -c
+      - |
+        update-ca-certificates
+        exec dockerd-entrypoint.sh "$@"
+      - --
+
+# Trust the same certificate the ingress serves
+extraVolumes:
+  - name: gitea-cert
+    secret:
         secretName: gitea-tls
         items:
           - key: ca.crt
