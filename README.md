@@ -201,25 +201,21 @@ statefulset:
       runner:
         # insecure: true
 
-  # (optional) trust cluster CA/cert for HTTPS to Gitea
+  # Trust the same certificate the ingress serves
   extraVolumes:
-    - name: ca-cert
-      configMap:
-        name: gitea-ca-cert
+    - name: gitea-cert
+      secret:
+        secretName: gitea-tls
+        items:
+          - key: ca.crt
+            path: gitea-root.crt
   extraVolumeMounts:
-    - name: ca-cert
-      mountPath: /etc/ssl/certs/gitea-ca.crt
-      subPath: ca.crt
+    - name: gitea-cert
+      mountPath: /etc/ssl/certs/gitea-root.crt
+      subPath: gitea-root.crt
       readOnly: true
 EOF
 ```
-
-> If using a self‑signed chain, create the CA configmap:
->
-> ```bash
-> kubectl get secret -n git-local gitea-core-tls -o jsonpath='{.data.ca\.crt}' | base64 -d > ca.crt
-> kubectl -n git-local create configmap gitea-ca-cert --from-file=ca.crt --dry-run=client -o yaml | kubectl apply -f -
-> ```
 
 Install runner:
 
@@ -684,4 +680,3 @@ kubectl --as=system:serviceaccount:flux-system:capacitor-next auth can-i delete 
 ---
 
 **That’s it — deploy, run, export, encrypt, commit.** Then let Flux reconcile and your policies keep the guardrails on.
-

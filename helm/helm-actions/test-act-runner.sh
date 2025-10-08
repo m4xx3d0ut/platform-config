@@ -7,7 +7,7 @@ docker run --rm \
   -e DOCKER_TLS_VERIFY=1 \
   -e DOCKER_CERT_PATH=/certs/client \
   -v /certs/client:/certs/client:ro \
-  -v /usr/local/share/ca-certificates/gitea-ca.crt:/usr/local/share/ca-certificates/gitea-ca.crt:ro \
+  -v /usr/local/share/ca-certificates/gitea-root.crt:/usr/local/share/ca-certificates/gitea-root.crt:ro \
   --add-host=docker:host-gateway \
   alpine:3.20 sh -lc "
     apk add --no-cache ca-certificates docker-cli >/dev/null &&
