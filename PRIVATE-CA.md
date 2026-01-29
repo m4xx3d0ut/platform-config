@@ -1,14 +1,14 @@
 # Private CA on MicroK8s (Flux GitOps)
 
 **cert-manager + trust-manager + CA Portal**
-*Final state: “Secure mode” (HTTPS + HSTS) with a clean base/overlays layout*
+*Final state: "Secure mode" (HTTPS + HSTS) with a clean base/overlays layout*
 
 ## 0) What you get
 
 * **Local Root CA** (cert-manager) and **ClusterIssuer** for internal TLS
 * **trust-manager** bundle that fans the public root into labeled namespaces
 * **CA Portal** website to download the CA in **PEM** and **DER**, with install steps
-* **Overlays:** “bootstrap” (HTTP, no HSTS) and “secure” (HTTPS, HSTS). We run Secure in prod.
+* **Overlays:** "bootstrap" (HTTP, no HSTS) and "secure" (HTTPS, HSTS). We run Secure in prod.
 
 ---
 
@@ -16,7 +16,7 @@
 
 * MicroK8s with **NGINX Ingress** enabled
 * Flux bootstrapped
-* DNS for portal (e.g., `ca.core.home.arpa`) → Ingress address
+* DNS for portal (e.g., `ca.example.internal`) -> Ingress address
 * Repo layout under `gitops/` (examples below)
 
 ---
@@ -25,30 +25,30 @@
 
 ```
 gitops/
-└─ apps/
-   └─ ca-portal/
-      ├─ base/
-      │  ├─ deploy.yaml
-      │  ├─ ingress.yaml         # HTTP-only; overlays patch TLS/HSTS
-      │  ├─ kustomization.yaml   # generates ConfigMap from site/index.html
-      │  ├─ namespace.yaml
-      │  └─ site/index.html
-      └─ overlays/
-         ├─ bootstrap/
-         │  └─ kustomization.yaml   # references ../../base (no TLS)
-         └─ secure/
-            ├─ certificate.yaml     # cert-manager Certificate (org-ca)
-            ├─ kustomization.yaml   # references ../../base + patches
-            └─ patch-ingress-secure.yaml
-└─ infra/
-   ├─ cert-manager/      # ns, HelmRelease, CA bootstrap (root + ClusterIssuer)
-   ├─ trust-manager/     # HelmRelease (install/upgrade CRDs = Create)
-   └─ trust-bundle/      # Bundle CR in separate Kustomization (no race)
-└─ clusters/microk8s-prod/kustomizations/
-   ├─ infra-cert-manager.yaml
-   ├─ infra-trust-manager.yaml
-   ├─ infra-trust-bundle.yaml   # dependsOn: infra-trust-manager
-   └─ apps-ca-portal.yaml       # path -> ./gitops/apps/ca-portal/overlays/secure
+-- apps/
+   -- ca-portal/
+      -- base/
+      |  -- deploy.yaml
+      |  -- ingress.yaml         # HTTP-only; overlays patch TLS/HSTS
+      |  -- kustomization.yaml   # generates ConfigMap from site/index.html
+      |  -- namespace.yaml
+      |  -- site/index.html
+      -- overlays/
+         -- bootstrap/
+         |  -- kustomization.yaml   # references ../../base (no TLS)
+         -- secure/
+            -- certificate.yaml     # cert-manager Certificate (org-ca)
+            -- kustomization.yaml   # references ../../base + patches
+            -- patch-ingress-secure.yaml
+-- infra/
+   -- cert-manager/      # ns, HelmRelease, CA bootstrap (root + ClusterIssuer)
+   -- trust-manager/     # HelmRelease (install/upgrade CRDs = Create)
+   -- trust-bundle/      # Bundle CR in separate Kustomization (no race)
+-- clusters/microk8s-prod/kustomizations/
+   -- infra-cert-manager.yaml
+   -- infra-trust-manager.yaml
+   -- infra-trust-bundle.yaml   # dependsOn: infra-trust-manager
+   -- apps-ca-portal.yaml       # path -> ./gitops/apps/ca-portal/overlays/secure
 ```
 
 > **Why this shape?** Keeping overlays **outside** the base prevents Kustomize parent/child cycles. Overlays point to `../../base`.
@@ -302,7 +302,7 @@ metadata:
 spec:
   ingressClassName: nginx
   rules:
-    - host: ca.core.home.arpa
+    - host: ca.example.internal
       http:
         paths:
           - path: /
@@ -342,7 +342,7 @@ kind: Certificate
 metadata: { name: ca-portal-tls, namespace: ca-portal }
 spec:
   secretName: ca-portal-tls
-  dnsNames: [ "ca.core.home.arpa" ]
+  dnsNames: [ "ca.example.internal" ]
   issuerRef: { name: org-ca, kind: ClusterIssuer }
 ```
 
@@ -362,7 +362,7 @@ metadata:
     nginx.ingress.kubernetes.io/hsts-preload: "false"
 spec:
   tls:
-    - hosts: [ "ca.core.home.arpa" ]
+    - hosts: [ "ca.example.internal" ]
       secretName: ca-portal-tls
 ```
 
@@ -382,12 +382,12 @@ patchesStrategicMerge:
 
 ## 8) Flux Kustomizations (cluster level)
 
-**Order matters**: cert-manager → trust-manager → trust-bundle → apps
+**Order matters**: cert-manager -> trust-manager -> trust-bundle -> apps
 
-* `infra-cert-manager` → `./gitops/infra/cert-manager`
-* `infra-trust-manager` → `./gitops/infra/trust-manager` (depends on cert-manager)
-* `infra-trust-bundle` → `./gitops/infra/trust-bundle` (**depends on trust-manager**)
-* `apps-ca-portal` → `./gitops/apps/ca-portal/overlays/secure` (**depends on trust-bundle**)
+* `infra-cert-manager` -> `./gitops/infra/cert-manager`
+* `infra-trust-manager` -> `./gitops/infra/trust-manager` (depends on cert-manager)
+* `infra-trust-bundle` -> `./gitops/infra/trust-bundle` (**depends on trust-manager**)
+* `apps-ca-portal` -> `./gitops/apps/ca-portal/overlays/secure` (**depends on trust-bundle**)
 
 ---
 
@@ -400,7 +400,7 @@ kubectl -n cert-manager get secret org-root-ca-secret -o jsonpath='{.data.tls\.c
 openssl x509 -noout -fingerprint -sha256 -in org-root-ca.crt
 ```
 
-Paste the **SHA256** into the portal’s `index.html`. Commit & push.
+Paste the **SHA256** into the portal's `index.html`. Commit & push.
 
 ---
 
@@ -414,7 +414,7 @@ kind: Certificate
 metadata: { name: grafana-tls, namespace: monitoring }
 spec:
   secretName: grafana-tls
-  dnsNames: [ "grafana.core.home.arpa" ]
+  dnsNames: [ "grafana.example.internal" ]
   issuerRef: { name: org-ca, kind: ClusterIssuer }
 ```
 
@@ -436,10 +436,10 @@ kubectl get crd bundles.trust.cert-manager.io
 kubectl -n ca-portal get configmap org-root-bundle -o yaml | sed -n '1,40p'
 
 # Portal (secure)
-curl -I https://ca.core.home.arpa/ | grep -i strict-transport-security
+curl -I https://ca.example.internal/ | grep -i strict-transport-security
 
 # Leaf matches secret
-echo | openssl s_client -connect grafana.core.home.arpa:443 -servername grafana.core.home.arpa -showcerts 2>/dev/null \
+echo | openssl s_client -connect grafana.example.internal:443 -servername grafana.example.internal -showcerts 2>/dev/null \
   | openssl x509 -noout -subject -issuer -fingerprint -sha256
 kubectl -n monitoring get secret grafana-tls -o jsonpath='{.data.tls\.crt}' | base64 -d >/tmp/grafana.crt
 openssl x509 -in /tmp/grafana.crt -noout -subject -issuer -fingerprint -sha256
@@ -449,10 +449,10 @@ openssl x509 -in /tmp/grafana.crt -noout -subject -issuer -fingerprint -sha256
 
 ## 12) Common pitfalls (and fixes)
 
-* **Kustomize cycle**: overlays must be **sibling** of base. In overlays’ `kustomization.yaml`, reference **`../../base`** (not `../` nor `../../` pointing at the folder that contains overlays).
-* **Bundle schema**: don’t put `namespace:` under `spec.sources.secret` for trust-manager v0.10.0.
+* **Kustomize cycle**: overlays must be **sibling** of base. In overlays' `kustomization.yaml`, reference **`../../base`** (not `../` nor `../../` pointing at the folder that contains overlays).
+* **Bundle schema**: don't put `namespace:` under `spec.sources.secret` for trust-manager v0.10.0.
 * **HSTS gotcha**: if you ever served the portal with HSTS, Chrome can force HTTPS while in bootstrap. Clear `chrome://net-internals/#hsts` for the host, or use the **bootstrap overlay** hostname temporarily.
-* **Nginx “Fake Certificate”**: means the Ingress secret isn’t referenced/ready. Ensure `certificate` Ready, `secret` present, `ingress.spec.tls[].secretName` correct. If needed, `rollout restart deploy/ingress-nginx-controller`.
+* **Nginx "Fake Certificate"**: means the Ingress secret isn't referenced/ready. Ensure `certificate` Ready, `secret` present, `ingress.spec.tls[].secretName` correct. If needed, `rollout restart deploy/ingress-nginx-controller`.
 
 ---
 
@@ -479,7 +479,7 @@ git push
 
 # Extended: App TLS Setup & Troubleshooting
 
-## A) App TLS wiring pattern (the “one file per app” rule)
+## A) App TLS wiring pattern (the "one file per app" rule)
 
 **Goal:** each app/hostname has a `Certificate` in the **same namespace as the app/ingress**, and the Ingress `tls.secretName` points to it. TLS terminates at ingress-nginx.
 
@@ -487,10 +487,10 @@ git push
 
 ```
 gitops/apps/<app>/
-  ├─ kustomization.yaml         # includes release/manifests + certificate
-  ├─ release.yaml               # (if HelmRelease)
-  ├─ ingress.yaml               # has tls[].secretName that matches the Certificate
-  └─ certificate-<app>.yaml     # cert-manager Certificate for the host
+  -- kustomization.yaml         # includes release/manifests + certificate
+  -- release.yaml               # (if HelmRelease)
+  -- ingress.yaml               # has tls[].secretName that matches the Certificate
+  -- certificate-<app>.yaml     # cert-manager Certificate for the host
 ```
 
 **Certificate (generic)**
@@ -566,7 +566,7 @@ kubectl -n cert-manager get pods
 kubectl get clusterissuer org-ca -o wide
 kubectl -A get certificate
 
-# 3) App’s cert + secret present?
+# 3) App's cert + secret present?
 kubectl -n <ns> get certificate <app>-tls -o wide
 kubectl -n <ns> get secret <app>-tls
 
@@ -585,9 +585,9 @@ curl -I https://<host>/
 
 ---
 
-## C) Troubleshooting matrix (symptom → cause → fix)
+## C) Troubleshooting matrix (symptom -> cause -> fix)
 
-### 1) Browser/`openssl` shows **“Kubernetes Ingress Controller Fake Certificate”**
+### 1) Browser/`openssl` shows **"Kubernetes Ingress Controller Fake Certificate"**
 
 **Cause:** nginx is not using your TLS secret (Ingress not admitted or host/secret mismatch).
 **Fix:**
@@ -604,9 +604,9 @@ kubectl -n <ns> patch ingress <app> --type=json \
 kubectl -n ingress-nginx rollout restart deploy/ingress-nginx-controller
 ```
 
-### 2) `curl` works with `-k` but fails without it as “self-signed”
+### 2) `curl` works with `-k` but fails without it as "self-signed"
 
-**Cause (A):** client doesn’t trust your org root. Install the CA.
+**Cause (A):** client doesn't trust your org root. Install the CA.
 **Cause (B):** nginx is serving its default self-signed (see #1).
 **Fix:** For (A) import CA; for (B) fix Ingress admission/hosts/secret as above.
 
@@ -633,7 +633,7 @@ kubectl -n cert-manager logs deploy/cert-manager --tail=200
 ### 4) `Certificate` Ready but Secret looks wrong or nginx ignores it
 
 **Cause:** stale/invalid secret data.
-**Fix:** delete secret + force re-issue (safe; pods won’t roll):
+**Fix:** delete secret + force re-issue (safe; pods won't roll):
 
 ```bash
 kubectl -n <ns> delete secret <app>-tls --ignore-not-found
@@ -649,7 +649,7 @@ kubectl -n <ns> get certificate <app>-tls -w
 
 ### 6) Hostname mismatch between `rules[].host` and `tls[].hosts[]`
 
-**Cause:** SNI mismatch → default cert served.
+**Cause:** SNI mismatch -> default cert served.
 **Fix:** make them **identical** (string-equal).
 
 ### 7) HSTS forces HTTPS during bootstrap
@@ -672,7 +672,7 @@ kubectl -n <ns> get certificate <app>-tls -w
 * **Durations:** leave defaults or set `duration/renewBefore` per app; central policy via Kustomize patches if desired.
 * **Trust bundle:** label namespaces that need to *trust* your internal root:
   `kubectl label ns <ns> trust-bundle=true --overwrite`
-* **Flux ordering:** `cert-manager` → `trust-manager` → `trust-bundle` → **apps** (use `dependsOn` in cluster Kustomizations).
+* **Flux ordering:** `cert-manager` -> `trust-manager` -> `trust-bundle` -> **apps** (use `dependsOn` in cluster Kustomizations).
 
 ---
 
@@ -680,9 +680,9 @@ kubectl -n <ns> get certificate <app>-tls -w
 
 ```
 gitops/apps/gitea/
-├─ kustomization.yaml
-├─ release.yaml
-└─ certificate-gitea.yaml
+-- kustomization.yaml
+-- release.yaml
+-- certificate-gitea.yaml
 ```
 
 **certificate-gitea.yaml**
@@ -695,7 +695,7 @@ metadata:
   namespace: git-local
 spec:
   secretName: gitea-core-tls
-  dnsNames: ["gitea.core.home.arpa"]
+  dnsNames: ["gitea.example.internal"]
   issuerRef: { name: org-ca, kind: ClusterIssuer }
   privateKey: { algorithm: RSA, size: 2048 }
 ```
@@ -707,7 +707,7 @@ spec:
   ingressClassName: nginx
   tls:
     - secretName: gitea-core-tls
-      hosts: [ "gitea.core.home.arpa" ]
+      hosts: [ "gitea.example.internal" ]
 ```
 
 **verify**
@@ -715,17 +715,17 @@ spec:
 ```bash
 kubectl -n git-local get certificate gitea-core-tls -o wide
 kubectl -n git-local get secret gitea-core-tls
-curl -I https://gitea.core.home.arpa/
+curl -I https://gitea.example.internal/
 ```
 
 ---
 
-## F) “Why am I still seeing the fake cert?” (90-second checklist)
+## F) "Why am I still seeing the fake cert?" (90-second checklist)
 
-1. `kubectl -n <ns> get secret <app>-tls` → exists and `type=kubernetes.io/tls`?
-2. `kubectl -n <ns> get ingress <app> -o yaml` → `ingressClassName: nginx` and **exact host match** under `tls.hosts` + `rules.host`?
-3. `kubectl get ingressclass` → do you have a default class? If not, step 2 is mandatory.
-4. `kubectl -n ingress-nginx logs deploy/ingress-nginx-controller --tail=200` → any “secret not found/invalid” lines?
+1. `kubectl -n <ns> get secret <app>-tls` -> exists and `type=kubernetes.io/tls`?
+2. `kubectl -n <ns> get ingress <app> -o yaml` -> `ingressClassName: nginx` and **exact host match** under `tls.hosts` + `rules.host`?
+3. `kubectl get ingressclass` -> do you have a default class? If not, step 2 is mandatory.
+4. `kubectl -n ingress-nginx logs deploy/ingress-nginx-controller --tail=200` -> any "secret not found/invalid" lines?
 5. Restart controller once to force reload:
 
    ```bash
@@ -734,7 +734,7 @@ curl -I https://gitea.core.home.arpa/
 
 ---
 
-### Bonus: quick “SNI vs Secret” diff helper
+### Bonus: quick "SNI vs Secret" diff helper
 
 ```bash
 HOST=<host.example.local>; NS=<ns>; SEC=<app>-tls

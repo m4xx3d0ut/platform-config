@@ -4,7 +4,7 @@
 - `gitops/` contains Kustomize bundles for apps, shared infra, clusters, and guardrails; adjust overlays here before exporting live state.
 - `helm/` maintains chart values (`helm-gitea/`) and runner packaging (`helm-actions/`); keep overrides in sync with `gitops/`.
 - `docker/` holds CI build contexts (e.g., `capacitor-next/`); align images with the Helm values that reference them.
-- `tools/` offers automation (`./tools/export-all.sh`, `./tools/export-helm.sh`) and `bootstrap/` stores sensitive keys—keep decrypted copies local and out of Git.
+- `tools/` offers automation (`./tools/export-all.sh`, `./tools/export-helm.sh`) and `bootstrap/` stores sensitive keys--keep decrypted copies local and out of Git.
 
 ## Build, Test, and Development Commands
 - `./tools/export-all.sh` snapshots Kubernetes objects into the repo; run after cluster updates to refresh manifests.
@@ -30,4 +30,4 @@
 ## Security & Configuration Tips
 - Store age keys only in `bootstrap/`; never embed plaintext credentials in manifests.
 - When adding new exports, ensure `tools/gitea-enc-secrets-sops.sh` covers them so nightlies do not fail due to unencrypted secrets.
-- Keep ingress hostnames, ports, and PVC names consistent with `helm-gitea-test/` templates to avoid breaking SSH and TLS automation.
+- Keep ingress hostnames, ports, and PVC names consistent with `helm/helm-gitea/config/` templates to avoid breaking SSH and TLS automation.

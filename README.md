@@ -1,6 +1,8 @@
-# Platform Config: MicroK8s + Gitea (+ Actions) → Export → GitOps
+# Platform Config: MicroK8s + Gitea (+ Actions) -> Export -> GitOps
 
-This repo captures how we deploy Gitea on MicroK8s, add a Gitea Actions runner, create our configuration repo in Gitea, and export the cluster/node config back into this repo (with Secrets encrypted). It also outlines the next steps toward GitOps, including Flux wiring, ValidatingAdmissionPolicy-based guardrails, and our **capacitor-next** admin & read‑only service accounts.
+This repo captures how we deploy Gitea on MicroK8s, add a Gitea Actions runner, create our configuration repo in Gitea, and export the cluster/node config back into this repo (with Secrets encrypted). It also outlines the next steps toward GitOps, including Flux wiring, ValidatingAdmissionPolicy-based guardrails, and our **capacitor-next** admin & read-only service accounts.
+
+> **Placeholders:** any `*.example.internal` hostnames are placeholders--replace them with your internal DNS names.
 
 > **Assumes**
 >
@@ -11,16 +13,16 @@ This repo captures how we deploy Gitea on MicroK8s, add a Gitea Actions runner, 
 > * Tools on the node/admin box: `jq`, `yq` (v4), `sops` (v3.10+), `age`.
 > * Repo layout already initialized (this repo) with `tools/export-all.sh`.
 >
-> **Tip:** we export *live* state. That’s great for disaster‑recovery and drift audit. For GitOps, we later carve out **intent** manifests/values from those exports.
+> **Tip:** we export *live* state. That's great for disaster-recovery and drift audit. For GitOps, we later carve out **intent** manifests/values from those exports.
 
 ---
 
-## 1) Networking: CoreDNS forwards for `*.core.home.arpa`
+## 1) Networking: CoreDNS forwards for your internal domain
 
-Apply CoreDNS overrides (so pods resolve `gitea.core.home.arpa` etc.):
+Apply CoreDNS overrides (so pods resolve `gitea.example.internal` etc.):
 
 ```bash
-kubectl -n kube-system apply -f helm-gitea-test/coredns-configmap.yaml
+kubectl -n kube-system apply -f helm/helm-gitea/config/coredns-configmap.yaml
 kubectl -n kube-system rollout restart deploy/coredns
 kubectl -n kube-system rollout status deploy/coredns
 ```
@@ -29,7 +31,7 @@ Quick check:
 
 ```bash
 kubectl run -it dnscheck --rm --restart=Never --image=busybox:1.36 -- \
-  sh -c 'nslookup gitea.core.home.arpa'
+  sh -c 'nslookup gitea.example.internal'
 ```
 
 ---
@@ -42,13 +44,13 @@ kubectl get ns git-local >/dev/null 2>&1 || kubectl create ns git-local
 
 ---
 
-## 3) Storage: bind PV to PVC (re‑use existing repo path)
+## 3) Storage: bind PV to PVC (re-use existing repo path)
 
-`helm-gitea-test/git-repos-pv.yaml` should point to your host path (where Gitea repos live). Then:
+`helm/helm-gitea/config/git-repos-pv.yaml` should point to your host path (where Gitea repos live). Then:
 
 ```bash
-kubectl apply -f helm-gitea-test/git-repos-pv.yaml
-kubectl -n git-local apply -f helm-gitea-test/git-repos-pvc.yaml
+kubectl apply -f helm/helm-gitea/config/git-repos-pv.yaml
+kubectl -n git-local apply -f helm/helm-gitea/config/git-repos-pvc.yaml
 
 kubectl get pv git-repos-pv
 kubectl -n git-local get pvc git-repos-pvc -o wide
@@ -58,20 +60,20 @@ Expect both to be **Bound**.
 
 ---
 
-## 4) (Optional) Runner ConfigMap
+## 4) (Optional) Runner Docker daemon ConfigMap
 
-Only if your Gitea values reference it:
+If you need extra Docker daemon settings for the runner (e.g., insecure registry),
+apply the ConfigMap from this repo:
 
 ```bash
-# only if values.yaml uses actions.existingConfigMap/gitea-act-runner-config
-kubectl -n git-local apply -f helm-gitea-test/act-runner-configmap.yaml
+kubectl -n git-local apply -f helm/helm-actions/docker-daemon-config.yaml
 ```
 
 ---
 
-## 5) Ingress‑NGINX TCP mapping for SSH
+## 5) Ingress-NGINX TCP mapping for SSH
 
-We expose SSH on the controller via TCP service `32222 → git-local/gitea-ssh:22`.
+We expose SSH on the controller via TCP service `32222 -> git-local/gitea-ssh:22`.
 
 Verify:
 
@@ -86,7 +88,7 @@ Test (after install below):
 
 ```bash
 nc -zv <ingress-ip> 32222
-ssh -p 32222 git@gitea.core.home.arpa -o StrictHostKeyChecking=no
+ssh -p 32222 git@gitea.example.internal -o StrictHostKeyChecking=no
 ```
 
 ---
@@ -95,7 +97,7 @@ ssh -p 32222 git@gitea.core.home.arpa -o StrictHostKeyChecking=no
 
 Use chart values that **mount your existing PVC** (let the chart manage the `data` volume). For chart v12+, the key is `persistence.claimName` (not `existingClaim`) and `create: false`.
 
-**`helm-gitea-test/values.yaml` (relevant bits):**
+**`helm/helm-gitea/values.yaml` (relevant bits):**
 
 ```yaml
 namespace: git-local
@@ -117,9 +119,9 @@ gitea:
   config:
     server:
       PROTOCOL: http
-      DOMAIN: gitea.core.home.arpa
-      ROOT_URL: https://gitea.core.home.arpa/
-      SSH_DOMAIN: gitea.core.home.arpa
+      DOMAIN: gitea.example.internal
+      ROOT_URL: https://gitea.example.internal/
+      SSH_DOMAIN: gitea.example.internal
       SSH_PORT: 32222
       START_SSH_SERVER: true
       LFS_START_SERVER: true
@@ -137,13 +139,13 @@ ingress:
     cert-manager.io/issuer: selfsigned-issuer
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
   hosts:
-  - host: gitea.core.home.arpa
+  - host: gitea.example.internal
     paths:
     - path: /
       pathType: Prefix
   tls:
   - secretName: gitea-core-tls
-    hosts: [gitea.core.home.arpa]
+    hosts: [gitea.example.internal]
 ```
 
 Install:
@@ -151,7 +153,7 @@ Install:
 ```bash
 helm repo add gitea-charts https://dl.gitea.com/charts || true
 helm repo update
-helm upgrade --install gitea gitea-charts/gitea -n git-local -f helm-gitea-test/values.yaml
+helm upgrade --install gitea gitea-charts/gitea -n git-local -f helm/helm-gitea/values.yaml
 
 kubectl -n git-local rollout status deploy/gitea
 kubectl -n git-local get pods,svc,ingress
@@ -160,10 +162,10 @@ kubectl -n git-local get pods,svc,ingress
 HTTP/Ingress quick check:
 
 ```bash
-curl -I https://gitea.core.home.arpa/
+curl -I https://gitea.example.internal/
 ```
 
-> If you used a cert-manager **Certificate** for SANs, wait for it to be Ready and ensure `gitea.core.home.arpa` is present.
+> If you used a cert-manager **Certificate** for SANs, wait for it to be Ready and ensure `gitea.example.internal` is present.
 
 ---
 
@@ -172,7 +174,7 @@ curl -I https://gitea.core.home.arpa/
 The runner uses a separate chart. We register with the instance token from the Gitea UI.
 
 ```bash
-# In the Gitea UI: Site Admin → Actions → Runners → Registration Token (instance-level)
+# In the Gitea UI: Site Admin -> Actions -> Runners -> Registration Token (instance-level)
 export GITEA_INSTANCE_REG_TOKEN="<paste-from-ui>"
 
 # Secret for runner registration
@@ -181,50 +183,11 @@ kubectl -n git-local create secret generic gitea-runner-token \
   --dry-run=client -o yaml | kubectl apply -f -
 ```
 
-Create values for the runner (includes optional CA mount for TLS):
+Use the sample values from this repo as a starting point:
 
 ```bash
-cat > actions.values.yaml <<'EOF'
-enabled: true
-existingSecret: "gitea-runner-token"
-existingSecretKey: "GITEA_RUNNER_REGISTRATION_TOKEN"
-giteaRootURL: "https://gitea.core.home.arpa"
-
-statefulset:
-  actRunner:
-    # remove 'insecure: true' once CA trust is wired
-    config: |
-      log:
-        level: info
-      cache:
-        enabled: false
-      runner:
-        # insecure: true
-
-  # Ensure the DinD sidecar trusts the same CA before dockerd starts
-  dind:
-    command:
-      - sh
-      - -c
-      - |
-        update-ca-certificates
-        exec dockerd-entrypoint.sh "$@"
-      - --
-
-# Trust the same certificate the ingress serves
-extraVolumes:
-  - name: gitea-cert
-    secret:
-        secretName: gitea-tls
-        items:
-          - key: ca.crt
-            path: gitea-root.crt
-  extraVolumeMounts:
-    - name: gitea-cert
-      mountPath: /etc/ssl/certs/gitea-root.crt
-      subPath: gitea-root.crt
-      readOnly: true
-EOF
+cp helm/helm-actions/dev.values.yaml actions.values.yaml
+# edit giteaRootURL, registry settings, and CA secret names as needed
 ```
 
 Install runner:
@@ -236,18 +199,18 @@ helm -n git-local upgrade --install gitea-actions ./helm-actions -f actions.valu
 kubectl -n git-local rollout status sts/gitea-actions-act-runner
 ```
 
-Runner should show up in Gitea UI under **Site Admin → Actions → Runners**.
+Runner should show up in Gitea UI under **Site Admin -> Actions -> Runners**.
 
 ---
 
 ## 8) Create the `platform-config` repo in Gitea and push this repo
 
-In Gitea UI: **New Repository** → `platform-config` (private), then:
+In Gitea UI: **New Repository** -> `platform-config` (private), then:
 
 ```bash
 # from the repo working directory (this README lives here)
 git init -b main
-git remote add origin ssh://git@gitea.core.home.arpa:32222/<ORG_OR_USER>/platform-config.git
+git remote add origin ssh://git@gitea.example.internal:32222/<ORG_OR_USER>/platform-config.git
 
 git add .
 git commit -m "Bootstrap: README + tooling"
@@ -290,10 +253,10 @@ chmod +x tools/export-all.sh
 
 What it does:
 
-* Exports **cluster‑scoped** and **namespaced** objects (cleaned of server‑managed fields) under `live-export/kubernetes/...`
+* Exports **cluster-scoped** and **namespaced** objects (cleaned of server-managed fields) under `live-export/kubernetes/...`
 * Exports Helm `values.yaml`, `values-all.yaml`, and rendered `manifest.yaml` under `live-export/helm/<ns>/<release>/`
 * Exports all CRDs into `live-export/kubernetes/cluster-scoped/crds/all-crds.yaml`
-* Moves all Secrets to `live-export/secrets/<ns>/<name>.yaml` and **SOPS‑encrypts** them
+* Moves all Secrets to `live-export/secrets/<ns>/<name>.yaml` and **SOPS-encrypts** them
 * Prints a summary and cleans `.tmp/`
 
 Verify Secrets are encrypted:
@@ -312,15 +275,15 @@ git push
 
 ---
 
-# Part 2 — Flux GitOps wiring
+# Part 2 -- Flux GitOps wiring
 
-We manage the cluster via Flux, with a tidy **root → folder of child Kustomizations → per‑area Kustomizations** pattern.
+We manage the cluster via Flux, with a tidy **root -> folder of child Kustomizations -> per-area Kustomizations** pattern.
 
 ## 10) Bootstrap Flux to this repo
 
 ```bash
 flux bootstrap git \
-  --url=ssh://git@gitea.core.home.arpa:32222/<ORG_OR_USER>/platform-config.git \
+  --url=ssh://git@gitea.example.internal:32222/<ORG_OR_USER>/platform-config.git \
   --branch=main \
   --path=gitops/clusters/microk8s-prod
 ```
@@ -329,7 +292,7 @@ This creates `GitRepository/platform-config` and a starter `Kustomization`. We t
 
 ## 11) Root Kustomization that *tracks the folder of child CRs*
 
-> Flux won’t “discover” a new Kustomization CR from git unless the CR itself is applied once or a parent already manages that folder. We use a one‑time `kubectl apply` for the parent CR below.
+> Flux won't "discover" a new Kustomization CR from git unless the CR itself is applied once or a parent already manages that folder. We use a one-time `kubectl apply` for the parent CR below.
 
 ```yaml
 # gitops/clusters/microk8s-prod/flux-system/cluster-root.yaml
@@ -370,7 +333,7 @@ resources:
   - infra-policies.yaml
 ```
 
-Each of the above files is a **Flux Kustomization CR** that points at a repo sub‑path. Example for **infra‑policies**:
+Each of the above files is a **Flux Kustomization CR** that points at a repo sub-path. Example for **infra-policies**:
 
 ```yaml
 # gitops/clusters/microk8s-prod/kustomizations/infra-policies.yaml
@@ -392,21 +355,21 @@ spec:
     - name: infra-core   # if your policies depend on core infra existing first
 ```
 
-> If a child isn’t showing up in `kubectl -n flux-system get kustomizations`, either the **root CR isn’t applied** yet or the **index file** above doesn’t list it.
+> If a child isn't showing up in `kubectl -n flux-system get kustomizations`, either the **root CR isn't applied** yet or the **index file** above doesn't list it.
 
 ---
 
-# Part 3 — Admission guardrails (ValidatingAdmissionPolicy)
+# Part 3 -- Admission guardrails (ValidatingAdmissionPolicy)
 
-We use a ValidatingAdmissionPolicy (VAP) to ensure the **read‑only** capacitor service account cannot perform write‑like or attach/exec operations, even if RBAC appears permissive.
+We use a ValidatingAdmissionPolicy (VAP) to ensure the **read-only** capacitor service account cannot perform write-like or attach/exec operations, even if RBAC appears permissive.
 
-> **Prereq:** Your API server must expose `ValidatingAdmissionPolicy` (K8s ≥1.30). Check:
+> **Prereq:** Your API server must expose `ValidatingAdmissionPolicy` (K8s >=1.30). Check:
 >
 > ```bash
 > kubectl api-resources | grep -i ValidatingAdmissionPolicy
 > ```
 
-## 13) Policy and Binding (scoped to write‑like ops)
+## 13) Policy and Binding (scoped to write-like ops)
 
 ```yaml
 # gitops/infra-policies/deny-capacitor-ro-writes.yaml
@@ -480,16 +443,16 @@ kubectl -n flux-system delete $POD \
   --as-group=system:authenticated
 ```
 
-> `kubectl auth can-i` may still say **yes** (RBAC) — *admission* is what blocks the actual call.
+> `kubectl auth can-i` may still say **yes** (RBAC) -- *admission* is what blocks the actual call.
 
 ---
 
-# Part 4 — Capacitor service accounts & test deployments
+# Part 4 -- Capacitor service accounts & test deployments
 
 We keep two identities in `flux-system`:
 
-* **`capacitor-next`** – admin/service identity (broad write access). Start with `cluster-admin` for simplicity; scope down later.
-* **`capacitor-next-ro`** – read‑only identity. Gets `view` cluster‑role; admission policy above prevents write/exec even if something sneaks through.
+* **`capacitor-next`** - admin/service identity (broad write access). Start with `cluster-admin` for simplicity; scope down later.
+* **`capacitor-next-ro`** - read-only identity. Gets `view` cluster-role; admission policy above prevents write/exec even if something sneaks through.
 
 ## 15) RBAC
 
@@ -611,17 +574,17 @@ kubectl -n flux-system exec deploy/capacitor-next -- \
   not a YAML list.
 
 * **Runner TLS verification fails**
-  Ensure your cert contains `gitea.core.home.arpa` SAN and the runner trusts the CA:
+  Ensure your cert contains `gitea.example.internal` SAN and the runner trusts the CA:
 
-  * Create a cert‑manager `Certificate` with the right DNS names.
+  * Create a cert-manager `Certificate` with the right DNS names.
   * Mount the CA into the runner (`extraVolumes`/`extraVolumeMounts`).
   * Remove `insecure: true` from runner config once CA is trusted.
 
 * **Ingress SSH (32222) not reachable**
   Confirm `ingress-nginx-tcp` ConfigMap has `32222: "git-local/gitea-ssh:22"` and the controller has `--tcp-services-configmap` arg.
 
-* **VAP resources show “No resources found”**
-  Your API server doesn’t expose VAP; either upgrade Kubernetes/MicroK8s or fall back to stricter RBAC with admission‑webhook alternatives.
+* **VAP resources show "No resources found"**
+  Your API server doesn't expose VAP; either upgrade Kubernetes/MicroK8s or fall back to stricter RBAC with admission-webhook alternatives.
 
 * **`infra-policies` missing in Flux**
   Ensure the **root** `cluster-root.yaml` was applied once, and that `gitops/clusters/microk8s-prod/kustomizations/kustomization.yaml` lists `infra-policies.yaml`.
@@ -648,7 +611,7 @@ gitops/
       apps.yaml               # (example) child Kustomization
       infra-core.yaml         # (example) child Kustomization
       infra-crds.yaml         # (example) child Kustomization
-      infra-policies.yaml     # (child → ./gitops/infra-policies)
+      infra-policies.yaml     # (child -> ./gitops/infra-policies)
   infra-core/
     capacitor-rbac.yaml
     capacitor-deployments.yaml
@@ -663,7 +626,7 @@ microk8s-host/
 
 ---
 
-# Appendix — Admin commands you’ll reach for often
+# Appendix -- Admin commands you'll reach for often
 
 ```bash
 # List Flux objects
@@ -689,4 +652,4 @@ kubectl --as=system:serviceaccount:flux-system:capacitor-next auth can-i delete 
 
 ---
 
-**That’s it — deploy, run, export, encrypt, commit.** Then let Flux reconcile and your policies keep the guardrails on.
+**That's it -- deploy, run, export, encrypt, commit.** Then let Flux reconcile and your policies keep the guardrails on.
